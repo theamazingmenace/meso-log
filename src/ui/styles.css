@@ -1,0 +1,82 @@
+/* Rubber floor, chalk, competition plates. Chalk is the action colour; plate colours only name muscles. */
+:root {
+  color-scheme: light dark;
+  --floor: light-dark(#eceae4, #17181a); --mat: light-dark(#fbfaf7, #212326); --well: light-dark(#dfdcd3, #2d3034);
+  --ink: light-dark(#17181a, #f3f0e8); --dim: light-dark(#5b5a55, #a9a79f); --line: light-dark(#d2cfc5, #34373b);
+  --act: light-dark(#17181a, #f3f0e8); --on-act: light-dark(#fbfaf7, #17181a);
+  --push: light-dark(#1557b8, #7db3ff); --pull: light-dark(#7a5600, #f5c542); --legs: light-dark(#14703c, #63d08e); --core: light-dark(#b3261e, #ff8d80);
+  --done: light-dark(#14703c, #63d08e); --bad: light-dark(#b3261e, #ff8d80);
+  --nav: calc(58px + env(safe-area-inset-bottom, 0px));
+}
+:root[data-theme='light'] { color-scheme: light } :root[data-theme='dark'] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-padding: 90px 0 320px }
+body { margin: 0; background: var(--floor); color: var(--ink); font: 16px/1.45 Barlow, system-ui, sans-serif; overflow-x: clip; -webkit-tap-highlight-color: transparent }
+h1, h2, h3, .num, .dial input { font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 600 }
+h1 { font-size: 28px; line-height: 1.1; margin: 0 } h2 { font-size: 21px; margin: 28px 0 10px } h3 { font-size: 18px; margin: 18px 0 8px }
+p { margin: 0 0 10px } small { font-size: 14px; color: var(--dim) } ul, ol { list-style: none; margin: 0; padding: 0 }
+button, input, select, textarea { font: inherit; color: inherit } button { cursor: pointer; border: 0; background: none } button:disabled { opacity: .45; cursor: default }
+a { color: inherit } :focus-visible { outline: 3px solid var(--push); outline-offset: 2px }
+.icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none }
+[aria-label*='ptions'] .icon, .grip .icon { stroke-width: 3 }
+
+main { max-width: 640px; margin: 0 auto; padding-bottom: calc(var(--nav) + 32px) } main.docked { padding-bottom: calc(var(--nav) + 268px) }
+.top { position: sticky; top: 0; z-index: 2; background: var(--floor); display: flex; align-items: center; gap: 4px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line) }
+.top h1, .top .where, .top .title { flex: 1; overflow-wrap: anywhere } .where p { margin: 2px 0 0; color: var(--dim); font-size: 15px }
+.top progress { position: absolute; inset: auto 0 -1px; width: 100%; height: 3px; appearance: none; border: 0; background: none }
+.top progress::-webkit-progress-bar { background: none } .top progress::-webkit-progress-value { background: var(--done); transition: width .25s } .top progress::-moz-progress-bar { background: var(--done) }
+input.title:not([type="checkbox"]) { font: 600 26px/1.2 'Barlow Condensed', sans-serif; background: none; border: 0; border-bottom: 2px solid var(--line); padding: 6px 0; border-radius: 0 }
+.pad { padding: 0 16px } .pad:first-of-type { padding-top: 14px } section > h2 { padding: 0 16px } .meta { color: var(--dim) }
+.hint { color: var(--dim); font-size: 15px } .empty { padding: 48px 24px; text-align: center; color: var(--dim) }
+
+.main, .quiet, .add { min-height: 48px; padding: 0 20px; border-radius: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px }
+.main { background: var(--act); color: var(--on-act) } .quiet { background: var(--well) } .small { min-height: 44px; padding: 0 14px } .wide { flex: 1; width: 100% }
+.danger { color: var(--bad) } .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 } .iconbtn { width: 44px; height: 44px; display: grid; place-items: center; flex: none; border-radius: 10px }
+.add { width: calc(100% - 32px); margin: 12px 16px; border: 2px dashed var(--line); color: var(--dim) } .endcap .add { width: 100%; margin: 16px 0 10px }
+
+.rows li, .sort li { display: flex; align-items: center; background: var(--mat); border-bottom: 1px solid var(--line) } .rows li > .iconbtn, .sort li > .iconbtn { margin: 0 4px }
+.row { flex: 1; min-height: 60px; padding: 10px 16px; display: flex; gap: 12px; align-items: center; text-align: start } .row b, .row small { display: block } .row b { font-weight: 600 }
+.sort .row { padding-left: 4px } .grip { touch-action: none; cursor: grab; color: var(--dim) } .sort .dragging { background: var(--well) }
+.mark { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; flex: none; font-weight: 600; font-size: 14px } .mark.on { background: var(--act); color: var(--on-act); border-color: var(--act) }
+.tag { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600 } .tag::before { content: ''; width: 4px; height: 14px; border-radius: 1px; background: currentColor }
+.push { color: var(--push) } .pull { color: var(--pull) } .legs { color: var(--legs) } .core { color: var(--core) }
+
+.days { display: flex; gap: 6px; padding: 12px 16px; overflow-x: auto } .days button { flex: 1 0 52px; min-height: 52px; border-radius: 10px; background: var(--well); font-weight: 600; display: grid; place-items: center; align-content: center } .days small { line-height: 1 } .days [aria-pressed='true'] { background: var(--act); color: var(--on-act) } .days [aria-pressed='true'] small { color: inherit }
+.dayname { width: 100%; text-align: start; padding: 6px 16px 12px; font: 600 22px/1.2 'Barlow Condensed', sans-serif } .dayname small { display: block; font: 400 14px Barlow, sans-serif }
+.volume > div { display: grid; grid-template-columns: 104px 1fr 32px; align-items: center; gap: 8px; padding: 5px 16px } .volume i { height: 10px; background: var(--dim); border-radius: 2px } .volume b { text-align: end; font-size: 18px }
+.bottombar { padding: 24px 16px 0 } .bottombar .hint { margin-top: 10px }
+
+.entry { background: var(--mat); margin: 10px 0; padding: 12px 0 10px; border-block: 1px solid var(--line) } .entry > header { display: flex; align-items: flex-start; padding: 0 6px 0 16px } .name { flex: 1; text-align: start; padding: 0 0 8px; min-height: 44px } .name b { display: block; font: 600 22px/1.15 'Barlow Condensed', sans-serif }
+.entry.now { box-shadow: inset 5px 0 var(--act) }
+.pinned, .jot { display: flex; gap: 8px; margin: 0 16px 8px; padding: 8px 10px; border-radius: 8px; background: var(--well); white-space: pre-wrap; text-align: start; font-size: 15px; overflow-wrap: anywhere } .pinned .icon, .jot .icon { width: 18px; height: 18px; margin-top: 2px } .jot { background: none; padding-left: 0; color: var(--dim) }
+.pad .pinned { margin-inline: 0 } .jot.pad { margin: 12px 16px 0; padding: 0 }
+.set { width: 100%; min-height: 48px; padding: 4px 16px; display: grid; grid-template-columns: 24px 1fr auto auto 28px; gap: 8px; align-items: center; text-align: start } .set .n { color: var(--dim) } .set .num { font-size: 24px; line-height: 1 } .set i { font-style: normal; color: var(--dim) }
+.set.todo .num { color: var(--dim) } .set[aria-current] { background: var(--well) } .set[aria-current] .num { color: var(--ink) } .set.skipped .num { font-size: 17px; color: var(--dim) } .set:disabled { opacity: 1 }
+.set em { font-style: normal; font-size: 14px; color: var(--dim) } .tick { grid-column: 5; width: 28px; height: 28px; border: 2px solid var(--line); border-radius: 7px; display: grid; place-items: center } .done .tick { background: var(--done); border-color: var(--done); color: var(--mat) } .skipped .tick { border-style: dashed }
+.last { margin: 6px 16px 0; font-size: 15px; color: var(--dim) } .last .num { font-size: 17px } .notice { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 0 } .notice p { margin: 0 }
+.ask { padding: 10px 16px 2px } .ask p { margin-bottom: 6px; font-weight: 500 }
+
+.choice { display: flex; gap: 4px } .choice button { flex: 1 1 0; min-height: 46px; padding: 4px; border-radius: 8px; background: var(--well); font-weight: 500; font-size: 15px; line-height: 1.15 } .choice [aria-pressed='true'] { background: var(--act); color: var(--on-act) }
+.priority { margin: 14px 0 } .priority .choice { margin-top: 6px } .chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 16px 12px } .chips button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--well); font-weight: 500 } .chips [aria-pressed='true'] { background: var(--act); color: var(--on-act) }
+.search { padding: 12px 16px 10px } input:not([type='checkbox']), select, textarea { width: 100%; min-height: 48px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--floor) }
+.field { display: block; margin-bottom: 14px; font-weight: 500 } .field > * { margin-top: 6px; font-weight: 400 } .check { display: flex; align-items: center; gap: 10px; min-height: 48px } .check input { width: 22px; height: 22px; accent-color: var(--act) }
+
+.dock { position: fixed; z-index: 3; bottom: var(--nav); left: 50%; translate: -50%; width: min(100%, 640px); background: var(--mat); border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px #0003; padding: 12px 16px }
+.dock.bare { width: auto; left: auto; right: max(16px, calc(50% - 304px)); bottom: calc(var(--nav) + 16px); translate: none; padding: 0; background: none; border: 0; box-shadow: none }
+.doing { display: flex; justify-content: space-between; gap: 12px; margin: 0 } .doing b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .doing span { color: var(--dim); flex: none } .why { color: var(--dim); font-size: 14px; line-height: 1.3; margin: 2px 0 0 }
+.dials { display: flex; gap: 10px; margin: 10px 0 } .dial { flex: 1; display: flex; align-items: center; background: var(--floor); border-radius: 12px } .dial > button { width: 46px; height: 68px; display: grid; place-items: center; flex: none } .dial label { flex: 1; text-align: center }
+.dial input { border: 0; background: none; padding: 0; min-height: 0; text-align: center; font-size: 40px; line-height: 1 } .dial span { display: block; font-size: 14px; color: var(--dim); line-height: 1.1; padding-bottom: 4px } .go { display: flex; gap: 8px } .go .main { min-height: 56px; font-size: 18px } .go .quiet { min-height: 56px }
+.mic { width: 56px; height: 56px; flex: none; border-radius: 50%; background: var(--act); color: var(--on-act); display: grid; place-items: center } .dock:not(.bare) .mic { background: var(--well); color: var(--ink) } .mic.live { background: var(--bad) !important; color: var(--mat) !important; animation: pulse 1.2s infinite } @keyframes pulse { 50% { scale: 1.08 } }
+.talk { position: absolute; bottom: calc(100% + 8px); left: 12px; right: 12px; background: var(--act); color: var(--on-act); border-radius: 16px; padding: 12px 14px } .bare .talk { position: fixed; bottom: calc(var(--nav) + 84px) } .talk .iconbtn { float: right; position: relative; z-index: 1; margin: -8px -8px 0 0 } .heard { opacity: .7; min-height: 1.45em } .reply { font-size: 19px; line-height: 1.3; font-weight: 500 } .talk input { background: none; border-color: currentColor } .talk input::placeholder { color: inherit; opacity: .7 }
+
+.sheet { width: min(100%, 640px); max-width: none; max-height: 90dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 18px 18px 0 0; background: var(--mat); color: var(--ink) } .sheet::backdrop { background: #0009 }
+.sheetbody { display: flex; flex-direction: column; max-height: 90dvh } .sheetbody > header { display: flex; align-items: center; justify-content: space-between; padding: 14px 8px 4px 16px } .sheetbody h2 { margin: 0; font-size: 24px } .sheetscroll { overflow-y: auto; padding: 8px 16px 20px } .sheetscroll > .search, .sheetscroll > .chips, .sheetscroll > .rows, .sheetscroll > .menu, .sheetscroll > .sort { margin-inline: -16px }
+.sheetbody > footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line) } .sheetbody > footer .check { margin-right: auto }
+.menu button { width: 100%; min-height: 52px; padding: 0 16px; text-align: start; font-weight: 500 } .menu li + li { border-top: 1px solid var(--line) }
+
+.scroll { overflow-x: auto } .cal { border-spacing: 5px; width: 100%; margin-inline: -5px } .cal th { font-size: 14px; font-weight: 600 } .cal th small { display: block; font-weight: 400 } .cal button { width: 100%; min-width: 46px; min-height: 44px; border-radius: 8px; background: var(--well); font-weight: 500 } .cal .done { background: var(--done); color: var(--mat) } .cal .skipped { background: none; border: 2px dashed var(--line); opacity: .8 } .cal .started { box-shadow: inset 0 -4px var(--done) } .cal [aria-current] { outline: 3px solid var(--act); outline-offset: 1px }
+.stepper { display: flex; align-items: center; margin: 14px 0 } .stepper span { flex: 1 } .stepper b { font-size: 19px } .figures { display: flex; gap: 28px; margin: 14px 0 } .figures dd { margin: 0; font-size: 44px; line-height: 1 } .figures dt { color: var(--dim) }
+.history li { padding: 10px 0; border-bottom: 1px solid var(--line) } .history b { display: block; font-size: 20px } .history p { margin: 4px 0 0 } .sayings li { padding: 7px 0; border-bottom: 1px solid var(--line) }
+.tabs { position: fixed; z-index: 4; inset: auto 0 0; height: var(--nav); padding-bottom: env(safe-area-inset-bottom, 0px); display: flex; justify-content: center; background: var(--mat); border-top: 1px solid var(--line) } .tabs a { flex: 1; max-width: 160px; display: grid; place-content: center; justify-items: center; font-size: 13px; text-decoration: none; color: var(--dim) } .tabs [aria-current] { color: var(--ink); font-weight: 600 }
+@media (max-height: 480px) { .tabs { display: none } .dock { bottom: 0 } .why { display: none } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }

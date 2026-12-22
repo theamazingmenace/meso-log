@@ -1,0 +1,101 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/shots/${name}.png` })
+const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+
+test('plan, train, finish and review a meso', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Go to mesos' }).click()
+  await page.getByRole('button', { name: 'Plan a meso' }).click()
+  await page.getByLabel('Meso name').fill('Winter block')
+  // One day is enough here.
+  for (let i = 0; i < 3; i++) { await page.locator('.dayname').click(); await page.getByRole('button', { name: 'Remove day' }).click() }
+  await page.getByRole('button', { name: 'Add exercises' }).click()
+  await page.getByLabel('Search exercises').fill('prone row')
+  await page.getByRole('button', { name: /^Prone Row/ }).click()
+  await page.getByLabel('Search exercises').fill('hip thrust')
+  await page.getByRole('button', { name: /^Barbell Hip Thrust/ }).click()
+  await page.getByLabel('Search exercises').fill('Sled thing')
+  await page.getByRole('button', { name: 'Create "Sled thing"' }).click()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await shot(page, '1-picker')
+  await page.getByRole('button', { name: 'Add 3' }).click()
+  await page.getByRole('button', { name: /Prone Row 3 sets/ }).click()
+  await page.getByRole('button', { name: 'Myorep match' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByText('3 sets, myorep match')).toBeVisible()
+  // Reorder with the keyboard, then back.
+  await page.getByLabel(/Move Prone Row/).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('.sort b').first()).toHaveText('Barbell Hip Thrust')
+  await page.getByLabel(/Move Prone Row/).focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.locator('.sort b').first()).toHaveText('Prone Row')
+  await noSideScroll(page)
+  await shot(page, '2-plan')
+  await page.getByRole('button', { name: 'Start meso' }).click()
+  await page.getByRole('button', { name: '4', exact: true }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+
+  await expect(page.getByRole('heading', { name: /^Week 1/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Log set' })).toBeDisabled()
+  await page.getByLabel('lb', { exact: true }).fill('115')
+  await page.getByLabel('reps', { exact: true }).fill('10')
+  await shot(page, '3-first-set')
+  await page.getByRole('button', { name: 'Log set' }).click()
+  await expect(page.getByText('Set 2 of 3')).toBeVisible()
+  await expect(page.getByLabel('lb', { exact: true })).toHaveValue('115')
+  // Voice panel, typed.
+  await page.getByRole('button', { name: 'Talk to log' }).click()
+  await page.getByLabel('Type instead').fill('okay I did 130 for 8 sets but only one more set')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Okay, logged 130 for 8. One more set.')).toBeVisible()
+  await shot(page, '4-voice')
+  await page.getByRole('button', { name: 'Close voice' }).click()
+  await page.getByRole('button', { name: 'Log set' }).click()
+  await expect(page.getByText('Any joint pain?')).toBeVisible()
+  await shot(page, '5-feedback')
+  await page.getByRole('group', { name: 'Any joint pain?' }).getByRole('button', { name: 'None' }).click()
+  // A note, pinned.
+  await page.getByRole('button', { name: 'Options for Prone Row' }).click()
+  await page.getByRole('button', { name: 'Add a note' }).click()
+  await page.getByLabel('Pin to this exercise').check()
+  await page.getByRole('textbox').last().fill('Chest pad on 4')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('.pinned')).toHaveText('Chest pad on 4')
+
+  for (let week = 1; week <= 4; week++) {
+    await expect(page.getByRole('heading', { name: new RegExp(`^Week ${week}`) })).toBeVisible()
+    if (week === 2) { await shot(page, '6-week2'); await page.getByRole('button', { name: 'All workouts' }).click(); await shot(page, '7-calendar'); await page.getByRole('button', { name: 'Close' }).click() }
+    const log = page.getByRole('button', { name: 'Log set' })
+    while (await log.isVisible()) {
+      const count = await page.locator('.set.done').count()
+      if ((await page.getByLabel('lb', { exact: true }).inputValue()) === '') await page.getByLabel('lb', { exact: true }).fill('200')
+      if ((await page.getByLabel('reps', { exact: true }).inputValue()) === '') await page.getByLabel('reps', { exact: true }).fill('9')
+      await log.click()
+      await expect(page.locator('.set.done')).toHaveCount(count + 1)
+    }
+    await page.getByRole('button', { name: 'Finish workout' }).click()
+  }
+  await expect(page.getByRole('heading', { name: 'Winter block' })).toBeVisible()
+  await expect(page.getByText('Top sets, first to last')).toBeVisible()
+  await noSideScroll(page)
+  await page.screenshot({ path: 'test-results/shots/8-summary.png', fullPage: true })
+  await page.getByRole('link', { name: 'Mesos' }).click()
+  await expect(page.getByRole('heading', { name: 'Completed' })).toBeVisible()
+  await page.getByRole('link', { name: 'Exercises' }).click()
+  await shot(page, '9-exercises')
+  expect(errors).toEqual([])
+})
+
+test('works with no signal after the first visit', async ({ page, context }) => {
+  await page.goto('/')
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload()
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Go to mesos' })).toBeVisible()
+})

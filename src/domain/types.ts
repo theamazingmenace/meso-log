@@ -69,6 +69,9 @@ export interface SetRow {
   weight: number | null
   reps: number | null
   status: 'todo' | 'done' | 'skipped'
+  /** Reps in reserve, when the user mentions it. */
+  rir?: number
+  doneAt?: number
 }
 
 export interface Entry {
@@ -77,6 +80,10 @@ export interface Entry {
   sets: SetRow[]
   note?: string
   feedback: Feedback
+  /** What was done last time, copied in when the workout is built so the screen and voice need no lookup. */
+  last?: { weight: number | null; reps: number | null }[]
+  /** Set by a swap that is only for today: next week goes back to this exercise. */
+  revertTo?: string
   /** One plain sentence on why the app suggested these numbers. */
   reason?: string
 }
