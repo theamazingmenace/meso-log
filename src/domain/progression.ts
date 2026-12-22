@@ -90,7 +90,7 @@ function loadModel(ex: Exercise, unit: Unit) {
     Math.max(1, round((moved(w) * share) / inc))
 
   const ratio = (from: number, to: number) => (moved(from) > 0 ? moved(to) / moved(from) : 1)
-  return { assisted, shift, stepsFor, ratio }
+  return { assisted, moved, shift, stepsFor, ratio }
 }
 
 /** Reps to failure after the load is multiplied by `ratio`, from the Epley formula. */
@@ -138,8 +138,8 @@ export function prescribe(input: PrescribeInput): Prescription {
   const typeAt = (i: number): SetType => (i === 0 ? 'straight' : setType)
 
   const performed = last ? readSets(last.sets, exercise.equipment === 'bodyweight') : []
-  const first = performed[0]
-  if (!last || !first) {
+  const opener = performed[0]
+  if (!last || !opener) {
     const effort = rir === null ? 'keeping it easy' : `with ${plural(rir, 'rep')} in reserve`
     const pick = exercise.equipment === 'bodyweight' ? 'Aim for' : 'Pick a weight you can do for'
     return {
@@ -149,6 +149,10 @@ export function prescribe(input: PrescribeInput): Prescription {
   }
 
   const model = loadModel(exercise, unit)
+  /** Match sets share one weight. If they went heavier partway, that is the new working weight. */
+  const first = setType === 'myorep-match'
+    ? performed.reduce((a, s) => (a.weight !== null && s.weight !== null && model.moved(s.weight) > model.moved(a.weight) ? s : a), opener)
+    : opener
   const joints = last.feedback.joints ?? 0
   const restart = week <= 1
   const when = restart ? 'last time' : 'last week'

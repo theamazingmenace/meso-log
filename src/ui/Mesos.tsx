@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { MUSCLES, type Meso, type Muscle, type PlanDay, type PlanSlot, type Priority, type SetType } from '../domain/types'
 import { db, exerciseIn, type ExerciseMap } from '../data/db'
-import { copyMeso, createDraft, deleteMeso, endMeso, newSlot, saveTemplate, startMeso } from '../data/actions'
+import { byWeekday, copyMeso, createDraft, deleteMeso, endMeso, newSlot, saveTemplate, startMeso } from '../data/actions'
 import { newId } from '../domain/id'
 import { ExercisePicker } from './Exercises'
 import { Choice, Confirm, DAYS, Icon, IconButton, Menu, SET_TYPE, Sheet, SortList, Tag, TextSheet, cap, fmt, go, moved, shortDate, useExercises } from './common'
@@ -96,7 +96,7 @@ export function PlanView({ id }: { id: string }) {
   if (!meso || !map) return null
   if (meso.status !== 'draft') return <main><header className="top"><h1>{meso.name}</h1></header><p className="pad">This meso has started. <a href="#workout">Go to the workout</a></p></main>
   const day = meso.days.find((d) => d.id === dayId) ?? meso.days[0]
-  const edit = (fn: (days: PlanDay[]) => PlanDay[]) => db.mesos.where({ id }).modify((m) => { m.days = fn(m.days) })
+  const edit = (fn: (days: PlanDay[]) => PlanDay[]) => db.mesos.where({ id }).modify((m) => { m.days = byWeekday(fn(m.days)) })
   const slots = (fn: (s: PlanSlot[]) => PlanSlot[]) => edit((ds) => ds.map((d) => (d.id === day?.id ? { ...d, slots: fn(d.slots) } : d)))
   const patch = (s: PlanSlot, p: Partial<PlanSlot>) => { slots((all) => all.map((x) => (x.id === s.id ? { ...x, ...p } : x))); setSlot((c) => c && { ...c, ...p }) }
   const total = new Map<Muscle, number>()
@@ -180,7 +180,7 @@ export function MesoView({ id }: { id: string }) {
     const m = exerciseIn(map, e.exerciseId).muscle
     muscles.set(m, (muscles.get(m) ?? 0) + good.length)
     // The deload is light on purpose, so it stays out of the progress line.
-    if (meso.deload && w.week === meso.weeks) continue
+    if (w.deload) continue
     const top = good.reduce((a, b) => ((b.weight ?? 0) > (a.weight ?? 0) || (b.weight === a.weight && (b.reps ?? 0) > (a.reps ?? 0)) ? b : a))
     lifts.set(e.exerciseId, [...(lifts.get(e.exerciseId) ?? []), { week: w.week, weight: top.weight, reps: top.reps ?? 0 }])
   }

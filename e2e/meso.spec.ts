@@ -22,6 +22,9 @@ test('plan, train, finish and review a meso', async ({ page }) => {
   await page.getByRole('button', { name: 'Create "Sled thing"' }).click()
   await page.getByRole('button', { name: 'Save' }).click()
   await shot(page, '1-picker')
+  await expect(page.getByRole('button', { name: 'Add 3' })).toBeVisible()
+  await page.getByRole('button', { name: /^Create/ }).click()
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Add 3' }).click()
   await page.getByRole('button', { name: /Prone Row 3 sets/ }).click()
   await page.getByRole('button', { name: 'Myorep match' }).click()
@@ -33,6 +36,17 @@ test('plan, train, finish and review a meso', async ({ page }) => {
   await expect(page.locator('.sort b').first()).toHaveText('Barbell Hip Thrust')
   await page.getByLabel(/Move Prone Row/).focus()
   await page.keyboard.press('ArrowUp')
+  await expect(page.locator('.sort b').first()).toHaveText('Prone Row')
+  // Drag the first exercise to the bottom, then back to the top.
+  const drag = async (from: number, to: number) => {
+    const box = async (i: number) => (await page.locator('.grip').nth(i).boundingBox())!
+    const a = await box(from), b = await box(to)
+    await page.mouse.move(a.x + 20, a.y + 20); await page.mouse.down()
+    await page.mouse.move(a.x + 20, b.y + (to > from ? 40 : 0), { steps: 15 }); await page.mouse.up()
+  }
+  await drag(0, 2)
+  await expect(page.locator('.sort b').last()).toHaveText('Prone Row')
+  await drag(2, 0)
   await expect(page.locator('.sort b').first()).toHaveText('Prone Row')
   await noSideScroll(page)
   await shot(page, '2-plan')
@@ -62,8 +76,9 @@ test('plan, train, finish and review a meso', async ({ page }) => {
   // A note, pinned.
   await page.getByRole('button', { name: 'Options for Prone Row' }).click()
   await page.getByRole('button', { name: 'Add a note' }).click()
+  // Typing first, then pinning, keeps the text.
+  await page.locator('#entry-note').fill('Chest pad on 4')
   await page.getByLabel('Pin to this exercise').check()
-  await page.getByRole('textbox').last().fill('Chest pad on 4')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('.pinned')).toHaveText('Chest pad on 4')
 

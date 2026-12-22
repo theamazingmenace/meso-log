@@ -19,7 +19,7 @@ export const shownReps = (s: SetRow) => s.reps ?? s.targetReps
 
 /** The exercise the user is on: the one they picked, else the first with sets left. */
 export const currentEntry = (w: Workout, pickedId?: string | null): Entry | undefined =>
-  w.entries.find((e) => e.id === pickedId) ?? w.entries.find((e) => setsLeft(e) > 0)
+  w.entries.find((e) => e.id === pickedId && setsLeft(e) > 0) ?? w.entries.find((e) => setsLeft(e) > 0)
 
 export const entryAfter = (w: Workout, id: string): Entry | undefined => {
   const i = w.entries.findIndex((e) => e.id === id)
@@ -27,7 +27,7 @@ export const entryAfter = (w: Workout, id: string): Entry | undefined => {
 }
 
 export const isTouched = (w: Workout) =>
-  !!w.note || w.bodyweight !== undefined ||
+  !!w.edited || !!w.note || w.bodyweight !== undefined ||
   w.entries.some((e) => e.note || e.revertTo || Object.keys(e.feedback).length > 0 || e.sets.some((s) => s.status !== 'todo' || s.weight !== null || s.reps !== null))
 
 export function logSet(w: Workout, entryId: string, setId: string, done: { weight: number | null; reps: number; rir?: number }): Workout {
@@ -41,8 +41,9 @@ export function logSet(w: Workout, entryId: string, setId: string, done: { weigh
       ...e,
       sets: e.sets.map((s, i) => {
         if (i === at) return { ...s, ...done, status: 'done' as const, doneAt: isNew ? Date.now() : s.doneAt }
+        // Only the shown numbers change: targets stay as suggested, so fewer reps later is not read as a miss.
         // A weight the app did not suggest carries down to the sets still to do.
-        if (isNew && changedLoad && i > at && s.status === 'todo') return { ...s, weight: done.weight, targetReps: done.reps }
+        if (isNew && changedLoad && i > at && s.status === 'todo') return { ...s, weight: done.weight, reps: done.reps }
         return s
       }),
     }
@@ -59,8 +60,8 @@ export const removeSet = (w: Workout, entryId: string, setId: string) =>
 const extraSet = (e: Entry): SetRow => {
   const prev = e.sets.at(-1)
   return {
-    id: newId(), type: prev && e.sets.length === 1 ? 'straight' : prev?.type ?? 'straight', status: 'todo', weight: null, reps: null,
-    targetWeight: prev ? shownWeight(prev) : null, targetReps: prev ? shownReps(prev) : null,
+    id: newId(), type: prev && e.sets.length === 1 ? 'straight' : prev?.type ?? 'straight', status: 'todo', targetWeight: null, targetReps: null,
+    weight: prev ? shownWeight(prev) : null, reps: prev ? shownReps(prev) : null,
   }
 }
 export const addSet = (w: Workout, entryId: string) => mapEntry(w, entryId, (e) => ({ ...e, sets: [...e.sets, extraSet(e)] }))
@@ -125,6 +126,12 @@ export function applyIntents(start: Workout, picked: string | null, intents: Int
       setType: e.sets.find((s, i) => i > 0 && s.type !== 'straight')?.type ?? 'straight',
     })
   }
+  /** Right after an exercise is finished, "one more set" or a note is about that one, not the next. */
+  const about = (e: Entry | undefined) => {
+    if (logged) return w.entries.find((x) => x.id === logged!.entryId)
+    if (e && (e.id === pickedId || e.sets.some((s) => s.status === 'done'))) return e
+    return lastDone(w)?.entry ?? e
+  }
   const byName = (n: string) => w.entries.find((e) => name(e).toLowerCase() === n.toLowerCase())
 
   for (const it of intents) {
@@ -149,7 +156,7 @@ export function applyIntents(start: Workout, picked: string | null, intents: Int
       }
       case 'remaining':
       case 'add-set': {
-        const target = entry ?? lastDone(w)?.entry
+        const target = about(entry)
         if (!target) break
         w = it.kind === 'add-set' ? addSet(w, target.id) : setRemaining(w, target.id, it.sets)
         pickedId = target.id
@@ -197,11 +204,11 @@ export function applyIntents(start: Workout, picked: string | null, intents: Int
         break
       }
       case 'note': {
-        const target = entry ?? lastDone(w)?.entry
+        const target = about(entry)
         if (!target) break
         if (it.pin) pins.push({ exerciseId: target.exerciseId, text: it.text })
         else w = mapEntry(w, target.id, (e) => ({ ...e, note: e.note ? `${e.note}\n${it.text}` : it.text }))
-        says.push(it.pin ? `Pinned to ${name(target)}.` : 'Noted.')
+        says.push(it.pin ? `Pinned to ${name(target)}.` : `Noted on ${name(target)}.`)
         break
       }
       case 'ask': {

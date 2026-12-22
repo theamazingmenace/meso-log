@@ -2,6 +2,9 @@ import { useRef, useState } from 'react'
 import { exportBackup, importBackup, saveSettings } from '../data/db'
 import { Choice, Confirm, shortDate, useSettings } from './common'
 
+/** The shared review page can't download files. */
+const PREVIEW = import.meta.env.MODE === 'preview'
+
 export function MoreView() {
   const s = useSettings()
   const file = useRef<HTMLInputElement>(null)
@@ -25,7 +28,7 @@ export function MoreView() {
       <label className="check"><input type="checkbox" checked={s.speak} onChange={(e) => saveSettings({ speak: e.target.checked })} />Say voice replies out loud</label>
       <h2>Backup</h2><p>Your training log lives on this phone only. Save a copy now and then, so a lost phone doesn't mean a lost log.</p>
       <p className="hint">{s.lastBackupAt ? `Last backup ${shortDate(s.lastBackupAt)}` : 'No backup yet'}</p>
-      <div className="actions"><button type="button" className="main" onClick={download}>Save backup</button>
+      <div className="actions">{!PREVIEW && <button type="button" className="main" onClick={download}>Save backup</button>}
         <button type="button" className="quiet" onClick={async () => { try { await navigator.clipboard.writeText(await exportBackup()); await saved(); setMsg('Copied. Paste it somewhere safe.') } catch { setMsg('Copying is blocked here.') } }}>Copy backup</button>
         <button type="button" className="quiet" onClick={() => file.current?.click()}>Restore</button></div>
       <input ref={file} hidden type="file" accept="application/json,.json" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setIncoming(await f.text()) }} />

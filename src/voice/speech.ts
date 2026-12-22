@@ -51,7 +51,7 @@ function transcriptOf(e: RecognitionEvent): string {
   return text
 }
 
-export function listen(cb: ListenCallbacks): { stop(): void } {
+export function listen(cb: ListenCallbacks): { stop(): void; cancel(): void } {
   let ended = false
   let stopped = false
   let text = ''
@@ -65,8 +65,10 @@ export function listen(cb: ListenCallbacks): { stop(): void } {
     if (rec) rec.onresult = rec.onerror = rec.onend = null
     // The final text is sent here, once, because earlier "final" results may still grow.
     // Text that was heard but never marked final counts too.
-    if (text) cb.onFinal(text)
-    cb.onEnd(text ? 'done' : reason)
+    // After a failure the text may be cut short, so nothing is logged from it.
+    const usable = text && (reason === 'done' || reason === 'no-speech')
+    if (usable) cb.onFinal(text)
+    cb.onEnd(usable ? 'done' : reason)
   }
   const finishSoon = () => {
     clearTimeout(timer)
@@ -110,6 +112,14 @@ export function listen(cb: ListenCallbacks): { stop(): void } {
       stopped = true
       try { rec?.stop() } catch { /* not started */ }
       finishSoon()
+    },
+    /** Walk away: whatever was heard is dropped and no callback runs. */
+    cancel() {
+      if (ended) return
+      ended = true
+      clearTimeout(timer)
+      if (rec) rec.onresult = rec.onerror = rec.onend = null
+      try { rec?.abort() } catch { /* not started */ }
     },
   }
 }

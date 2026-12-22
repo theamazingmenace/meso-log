@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Entry, Exercise, Feedback, SetRow, SetType, Workout } from '../domain/types'
 import { incrementFor, targetRir } from '../domain/progression'
-import { addSet, answer, applyIntents, currentEntry, entryFinished, logSet, mapEntry, nextSet, removeSet, reopenSet, setRemaining, setTypeFor, setsLeft, shownReps, shownWeight, skipSet } from '../domain/session'
+import { addSet, answer, applyIntents, currentEntry, entryFinished, logSet, mapEntry, nextSet, removeSet, reopenSet, setRemaining, setTypeFor, setsLeft, shownReps, shownWeight, skipSet, type VoiceResult } from '../domain/session'
 import { parse } from '../voice/parse'
 import { listen, speak, speechSupported } from '../voice/speech'
 import { db, exerciseIn, type ExerciseMap } from '../data/db'
@@ -146,9 +146,26 @@ function EntryDialogs({ w, kind, entry, map, close, open, todayOnly, setTodayOnl
 
 function NoteSheet({ ex, entry, onClose, save }: { ex: Exercise; entry: Entry; onClose(): void; save(fn: (w: Workout) => Workout): void }) {
   const [pin, setPin] = useState(!entry.note && !!ex.note)
-  return <TextSheet key={String(pin)} title={ex.name} label={pin ? 'Pinned note, shows every time' : 'Note for today'} multiline value={(pin ? ex.note : entry.note) ?? ''} onClose={onClose}
-    onSave={(t) => (pin ? saveExercise({ ...ex, note: t || undefined }) : save((w) => mapEntry(w, entry.id, (e) => ({ ...e, note: t || undefined }))))}>
-    <label className="check"><input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} />Pin to this exercise</label></TextSheet>
+  const [text, setText] = useState((pin ? ex.note : entry.note) ?? '')
+  const saved = (pin ? ex.note : entry.note) ?? ''
+  const toggle = (next: boolean) => {
+    setPin(next)
+    // Keep what was typed. Otherwise show the note that is already there.
+    if (text === saved) setText((next ? ex.note : entry.note) || (next ? text : ''))
+    else if (next && ex.note) setText(`${ex.note}\n${text}`)
+  }
+  const done = () => {
+    const note = text.trim() || undefined
+    if (pin) saveExercise({ ...ex, note })
+    else save((w) => mapEntry(w, entry.id, (e) => ({ ...e, note })))
+    onClose()
+  }
+  return (
+    <Sheet title={ex.name} onClose={onClose} footer={<><button type="button" className="quiet" onClick={onClose}>Cancel</button><button type="button" className="main" onClick={done}>Save</button></>}>
+      <label className="field">{pin ? 'Pinned note, shows every time' : 'Note for today'}<textarea id="entry-note" autoFocus rows={4} value={text} onChange={(e) => setText(e.target.value)} /></label>
+      <label className="check"><input type="checkbox" checked={pin} onChange={(e) => toggle(e.target.checked)} />Pin to this exercise</label>
+    </Sheet>
+  )
 }
 
 const Ask = ({ q, options, onPick }: { q: string; options: [string, string, string, string]; onPick(v: 0 | 1 | 2 | 3): void }) =>
@@ -195,16 +212,20 @@ function Voice({ workout, pickedId, map, unit, speakReplies, onPick, onFinish }:
   const [heard, setHeard] = useState('')
   const [reply, setReply] = useState('')
   const [typed, setTyped] = useState('')
-  const session = useRef<{ stop(): void } | null>(null)
-  useEffect(() => () => session.current?.stop(), [])
+  const session = useRef<{ stop(): void; cancel(): void } | null>(null)
+  const picked = useRef(pickedId); picked.current = pickedId
+  useEffect(() => () => session.current?.cancel(), [])
 
   const run = async (text: string) => {
     setHeard(text)
-    const names = workout.entries.map((e) => exerciseIn(map, e.exerciseId).name)
-    // Read the workout again: a set may have been logged by hand since this opened.
-    const fresh = (await db.workouts.get(workout.id)) ?? workout
-    const r = applyIntents(fresh, pickedId, parse(text, { exerciseNames: names, unit }), (id) => exerciseIn(map, id), unit)
-    await updateWorkout(workout.id, () => r.workout)
+    let r: VoiceResult | undefined
+    await updateWorkout(workout.id, (w) => {
+      if (w.status !== 'open') return w
+      const names = w.entries.map((e) => exerciseIn(map, e.exerciseId).name)
+      r = applyIntents(w, picked.current, parse(text, { exerciseNames: names, unit }), (id) => exerciseIn(map, id), unit)
+      return r.workout
+    })
+    if (!r) return
     for (const p of r.pins) { const ex = exerciseIn(map, p.exerciseId); await saveExercise({ ...ex, note: ex.note ? `${ex.note}\n${p.text}` : p.text }) }
     onPick(r.pickedId)
     setReply(r.reply)
@@ -231,7 +252,7 @@ function Voice({ workout, pickedId, map, unit, speakReplies, onPick, onFinish }:
     <>
       <button type="button" className={`mic ${hearing ? 'live' : ''}`} aria-label={hearing ? 'Stop listening' : 'Talk to log'} onClick={() => (hearing ? session.current?.stop() : start())}><Icon name="mic" /></button>
       {shown && <div className="talk">
-        <IconButton icon="x" label="Close voice" onClick={() => { session.current?.stop(); setShown(false) }} />
+        <IconButton icon="x" label="Close voice" onClick={() => { session.current?.cancel(); setHearing(false); setShown(false) }} />
         <p className="heard">{heard || (hearing ? 'Listening' : '')}</p>
         <p className="reply" role="status">{reply || (hearing ? 'Try "130 for 8" or "what\'s next?"' : '')}</p>
         <form onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { run(typed.trim()); setTyped('') } }}><input id="voice-text" aria-label="Type instead" placeholder="Or type it" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} /></form>

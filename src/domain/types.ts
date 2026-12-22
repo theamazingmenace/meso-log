@@ -100,6 +100,10 @@ export interface Workout {
   entries: Entry[]
   note?: string
   bodyweight?: number
+  /** Built as the easy last week. Kept here because the meso's length can change later. */
+  deload?: boolean
+  /** The user changed its exercises, sets or name, so it must not be rebuilt from the plan. */
+  edited?: boolean
   finishedAt?: number
 }
 

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { closeWorkout, copyMeso, createDraft, newSlot, reopenWorkout, setWeeks, startMeso, swapEntry, updateWorkout } from '../src/data/actions'
+import { addEntries, closeWorkout, copyMeso, createDraft, newSlot, reopenWorkout, setWeeks, startMeso, swapEntry, updateWorkout } from '../src/data/actions'
 import { LIBRARY } from '../src/data/exercises'
 import { db, exportBackup, importBackup } from '../src/data/db'
 import { applyIntents, logSet } from '../src/domain/session'
@@ -105,6 +105,59 @@ describe('a meso from start to finish', () => {
     await closeWorkout(w.id, 'done')
     const copy = await db.mesos.get(await copyMeso((await db.mesos.get(m))!, 1))
     expect(copy!.days[0]!.slots.map((s) => [byId(s.exerciseId).name, s.setType])).toEqual([['Machine Pullover', 'myorep-match'], ['Barbell Hip Thrust', 'straight']])
+  })
+})
+
+describe('things that went wrong in review', () => {
+  it('keeps edits to a workout that has not been started when another day is finished', async () => {
+    const draft = await createDraft({ name: 'Two', weeks: 4, deload: true, days: [
+      { id: 'b', name: 'B', weekday: 0, slots: [newSlot(id('Leg Press'))] }, { id: 'a', name: 'A', weekday: 1, slots: [newSlot(id('Prone Row'))] }] })
+    await startMeso(draft, { name: 'Two', weeks: 4, deload: true })
+    const [mon, sun] = (await db.workouts.toArray()).sort((x, y) => x.day - y.day)
+    expect([mon!.name, sun!.name]).toEqual(['A', 'B']) // Monday first
+    await addEntries(sun!.id, [id('Pushup')])
+    await logAll(mon!, 100, 10)
+    await closeWorkout(mon!.id, 'done')
+    expect((await db.workouts.get(sun!.id))!.entries).toHaveLength(2)
+  })
+  it('does not read normal rep drop-off as a miss', async () => {
+    await start()
+    const w = (await week(1))!
+    const e = w.entries[1]!
+    for (const [i, reps] of [12, 9, 6].entries()) await updateWorkout(w.id, (x) => logSet(x, e.id, e.sets[i]!.id, { weight: 100, reps }))
+    await closeWorkout(w.id, 'done')
+    const next = (await week(2))!.entries[1]!
+    expect(next.sets[0]!.targetWeight).toBeGreaterThanOrEqual(100)
+    expect(next.reason).not.toMatch(/short/)
+  })
+  it('follows a heavier match set the week after', async () => {
+    await start()
+    const w = (await week(1))!
+    const e = w.entries[0]!
+    for (const [i, [weight, reps]] of ([[115, 10], [130, 8], [130, 8]] as const).entries()) await updateWorkout(w.id, (x) => logSet(x, e.id, e.sets[i]!.id, { weight, reps }))
+    await closeWorkout(w.id, 'done')
+    expect((await week(2))!.entries[0]!.sets[0]!.targetWeight).toBeGreaterThanOrEqual(130)
+  })
+  it('completes when it is shortened to what is already done', async () => {
+    const m = await start(5)
+    for (let n = 1; n <= 4; n++) { await logAll((await week(n))!, 100, 10); await closeWorkout((await week(n))!.id, 'done') }
+    expect(await setWeeks((await db.mesos.get(m))!, 4)).toBe(true)
+    expect(await db.mesos.get(m)).toMatchObject({ status: 'done', deload: false })
+  })
+  it('moves past a picked exercise once its sets are gone', async () => {
+    await start()
+    const w = (await week(1))!
+    const r = say(w, 'skip this exercise', w.entries[0]!.id)
+    expect(say(r.workout, '200 for 10', w.entries[0]!.id).workout.entries[1]!.sets[0]!.status).toBe('done')
+  })
+  it('adds "one more set" to the exercise just finished', async () => {
+    await start()
+    let r = say((await week(1))!, '100 for 9')
+    r = say(r.workout, '100 for 9', r.pickedId)
+    r = say(r.workout, '100 for 9', r.pickedId)
+    expect(r.pickedId).toBeNull()
+    r = say(r.workout, 'one more set', r.pickedId)
+    expect(r.workout.entries.map((e) => e.sets.length)).toEqual([4, 3])
   })
 })
 

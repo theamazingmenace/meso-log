@@ -12,7 +12,7 @@ async function latest(exerciseId: string, skipWorkoutId?: string): Promise<Perfo
   let best: Performance | undefined
   await db.workouts.each((w) => {
     const m = mesos.get(w.mesoId)
-    if (!m || w.id === skipWorkoutId || isDeload(w.week, m.weeks, m.deload)) return
+    if (!m || w.id === skipWorkoutId || (w.deload ?? isDeload(w.week, m.weeks, m.deload))) return
     for (const entry of w.entries) {
       if (entry.exerciseId !== exerciseId) continue
       const at = Math.max(0, ...entry.sets.map((s) => (s.status === 'done' ? s.doneAt ?? 1 : 0)))
@@ -65,11 +65,11 @@ export async function syncWorkouts(mesoId: string): Promise<void> {
           for (const e of prev.entries) {
             const id = e.revertTo ?? e.exerciseId
             const planned = plan.slots.find((s) => s.exerciseId === id)?.sets ?? e.sets.length
-            const same = id === e.exerciseId && prev.status === 'done' ? { entry: e, rir, at: 0 } : undefined
+            const same = id === e.exerciseId && prev.status === 'done' && !prev.deload ? { entry: e, rir, at: 0 } : undefined
             entries.push(await buildEntry({ exerciseId: id, setType: typeOf(e), sets: planned }, meso, week, map, unit, same))
           }
         } else for (const slot of plan.slots) entries.push(await buildEntry(slot, meso, week, map, unit))
-        const w: Workout = { id: old?.id ?? newId(), mesoId, week, day, name: plan.name, status: 'open', entries }
+        const w: Workout = { id: old?.id ?? newId(), mesoId, week, day, name: plan.name, status: 'open', entries, deload: isDeload(week, meso.weeks, meso.deload) }
         await db.workouts.put(w)
         have.set(`${week}.${day}`, w)
       }
@@ -77,8 +77,26 @@ export async function syncWorkouts(mesoId: string): Promise<void> {
   })
 }
 
+const layout = (w: Workout) => JSON.stringify([w.name, w.entries.map((e) => [e.exerciseId, e.sets.map((s) => s.type)])])
+
+/** Every change to a workout goes through here: read, change and write in one transaction, so nothing is overwritten. */
 export const updateWorkout = (id: string, fn: (w: Workout) => Workout) =>
-  db.transaction('rw', db.workouts, async () => { const w = await db.workouts.get(id); if (w) await db.workouts.put(fn(w)) })
+  db.transaction('rw', db.workouts, async () => {
+    const w = await db.workouts.get(id)
+    if (!w) return
+    const next = fn(w)
+    await db.workouts.put(layout(next) === layout(w) ? next : { ...next, edited: true })
+  })
+
+/** Completes the meso once every workout is finished or skipped. */
+async function completeIfOver(mesoId: string): Promise<boolean> {
+  const meso = await db.mesos.get(mesoId)
+  if (meso?.status !== 'active') return false
+  const closed = await db.workouts.where({ mesoId }).filter((w) => w.status !== 'open' && w.week <= meso.weeks).count()
+  if (closed < meso.weeks * meso.days.length) return false
+  await endMeso(mesoId)
+  return true
+}
 
 /** Returns true when that was the last workout and the meso is now complete. */
 export async function closeWorkout(id: string, status: 'done' | 'skipped'): Promise<boolean> {
@@ -89,13 +107,7 @@ export async function closeWorkout(id: string, status: 'done' | 'skipped'): Prom
   const w = await db.workouts.get(id)
   if (!w) return false
   await syncWorkouts(w.mesoId)
-  const meso = await db.mesos.get(w.mesoId)
-  if (meso?.status !== 'active') return false
-  const all = await db.workouts.where({ mesoId: w.mesoId }).toArray()
-  const closed = all.filter((x) => x.status !== 'open' && x.week <= meso.weeks).length
-  if (closed < meso.weeks * meso.days.length) return false
-  await endMeso(meso.id)
-  return true
+  return completeIfOver(w.mesoId)
 }
 export const reopenWorkout = (id: string) => updateWorkout(id, (w) => ({
   ...w, status: 'open', finishedAt: undefined,
@@ -106,14 +118,18 @@ export const endMeso = async (id: string) => {
   await db.transaction('rw', db.mesos, db.workouts, async () => {
     const done = (await db.workouts.where({ mesoId: id }).toArray())
     // Workouts nobody started are only plans; drop them so the record shows what happened.
-    await db.workouts.bulkDelete(done.filter((w) => w.status === 'open' && !isTouched(w)).map((w) => w.id))
+    await db.workouts.bulkDelete(done.filter((w) => w.status === 'open' && !w.note && !w.entries.some((e) => e.note || e.sets.some((s) => s.status === 'done'))).map((w) => w.id))
     await db.mesos.update(id, { status: 'done', finishedAt: Date.now() })
   })
 }
 
+/** Monday first. */
+export const byWeekday = (days: PlanDay[]) => [...days].sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7))
+
 export async function startMeso(id: string, patch: Pick<Meso, 'name' | 'weeks' | 'deload'>): Promise<void> {
   for (const m of await db.mesos.where({ status: 'active' }).toArray()) await endMeso(m.id)
-  await db.mesos.update(id, { ...patch, status: 'active', startedAt: Date.now() })
+  const days = byWeekday((await db.mesos.get(id))?.days ?? [])
+  await db.mesos.update(id, { ...patch, days, status: 'active', startedAt: Date.now() })
   await syncWorkouts(id)
 }
 
@@ -122,8 +138,11 @@ export async function setWeeks(meso: Meso, weeks: number): Promise<boolean> {
   const used = Math.max(0, ...all.filter((w) => w.status !== 'open' || isTouched(w)).map((w) => w.week))
   if (weeks < Math.max(used, 2) || weeks > 12) return false
   await db.workouts.bulkDelete(all.filter((w) => w.week > weeks).map((w) => w.id))
-  await db.mesos.update(meso.id, { weeks })
+  // If the new last week was already trained hard, there is no deload any more.
+  const hard = all.some((w) => w.week === weeks && w.status === 'done' && !w.deload)
+  await db.mesos.update(meso.id, { weeks, deload: meso.deload && !hard })
   await syncWorkouts(meso.id)
+  await completeIfOver(meso.id)
   return true
 }
 

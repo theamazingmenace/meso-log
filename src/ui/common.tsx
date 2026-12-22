@@ -43,7 +43,7 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close() }, [])
   return (
-    <dialog ref={ref} className="sheet" aria-label={title} onCancel={(e) => { e.preventDefault(); onClose() }} onClick={(e) => { if (e.target === ref.current) onClose() }}>
+    <dialog ref={ref} className="sheet" aria-label={title} onCancel={(e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); onClose() }} onClick={(e) => { if (e.target === ref.current) onClose() }}>
       <div className="sheetbody">
         <header><h2>{title}</h2><IconButton icon="x" label="Close" onClick={onClose} /></header>
         <div className="sheetscroll">{children}</div>
@@ -90,12 +90,20 @@ export function SortList<T extends { id: string }>({ items, onMove, children, na
     const to = rows.findIndex((r, i) => (i < from && y < r.top + r.height / 2) || (i > from && y > r.top + r.height / 2 && (!rows[i + 1] || y < rows[i + 1]!.top + rows[i + 1]!.height / 2)))
     if (from >= 0 && to >= 0) onMove(from, to)
   }
+  // Listen on the window: React moves the dragged row in the page, which would end a capture on the handle.
+  const overRef = useRef(over); overRef.current = over
+  useEffect(() => {
+    if (!dragId) return
+    const move = (e: PointerEvent) => overRef.current(e.clientY)
+    const end = () => setDrag(null)
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end)
+    return () => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end) }
+  }, [dragId])
   return (
     <ol className="sort" ref={list}>{items.map((it, i) => (
       <li key={it.id} className={it.id === dragId ? 'dragging' : ''}>
         <button type="button" className="iconbtn grip" aria-label={`Move ${name(it)}. Use arrow keys.`}
-          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag(it.id) }}
-          onPointerMove={(e) => dragId === it.id && over(e.clientY)} onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}
+          onPointerDown={(e) => { e.currentTarget.releasePointerCapture?.(e.pointerId); setDrag(it.id) }}
           onKeyDown={(e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d && items[i + d]) { e.preventDefault(); onMove(i, i + d) } }}><Icon name="grip" /></button>
         {children(it, i)}
       </li>))}
