@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { exportBackup, importBackup, saveSettings } from '../data/db'
 import { Intro } from './Intro'
+import { sampleBackup } from '../data/sample'
 import { Choice, Confirm, go, shortDate, useSettings } from './common'
 
 /** The shared review page can't download files. */
@@ -25,6 +26,7 @@ export function MoreView() {
   }
   return (
     <main><header className="top"><h1>More</h1></header><div className="pad">
+      {PREVIEW && <><h2>Test version</h2><p>Fill it with made-up training to see graphs and a missed day.</p><button type="button" className="main" onClick={() => setIncoming(sampleBackup(new Date()))}>Load sample training</button></>}
       <h2>Weight unit</h2><Choice label="Unit" options={[['lb', 'Pounds'], ['kg', 'Kilos']] as const} value={s.unit} onChange={(unit) => saveSettings({ unit })} />
       <p className="hint">This changes the label and the size of the jumps. Numbers you already logged stay as they are.</p>
       <label className="check"><input type="checkbox" checked={s.speak} onChange={(e) => saveSettings({ speak: e.target.checked })} />Say voice replies out loud</label>
@@ -36,6 +38,7 @@ export function MoreView() {
       <input ref={file} hidden type="file" accept="application/json,.json" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setIncoming(await f.text()) }} />
       <p role="status">{msg}</p>
       <h2>What you can say</h2><ul className="sayings">{['"What\'s my first exercise?"', '"130 for 8, one more set"', '"Same weight, 7"', '"Make that 9"', '"Undo"', '"Note: elbows felt good"', '"Always remember seat on 4"', '"Go to hip thrust"', '"What did I do last time?"', '"Finish workout"'].map((x) => <li key={x}>{x}</li>)}</ul>
+      <h2>Videos and papers</h2><button type="button" className="quiet" onClick={() => go('learn')}>Open the library</button>
       <h2>How to use this app</h2><button type="button" className="quiet" onClick={() => setIntro(true)}>See the 3 steps</button>
     </div>
       {intro && <Intro onClose={(finished) => { setIntro(false); if (finished) go('mesos') }} />}

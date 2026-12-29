@@ -32,6 +32,7 @@ const PATHS = {
   more: 'M12 5.5v.01M12 12v.01M12 18.5v.01', swap: 'M4 8h14l-3-3M20 16H6l3 3', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
   grip: 'M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01', mic: 'M12 4a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0v-5A2.5 2.5 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21',
   note: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8.5 9h7M8.5 12.5h4', pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7', calendar: 'M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4',
+  play: 'M8 5.5v13l11-6.5z', chart: 'M4 19h16M5 15l4.5-5 4 3L19 6',
   bar: 'M2 12h20M6 6.5v11M18 6.5v11M3.5 9v6M20.5 9v6', stack: 'M4 6h16M4 12h16M4 18h10', list: 'M8 6h12M8 12h12M8 18h12M4 6v.01M4 12v.01M4 18v.01', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
 }
 export const Icon = ({ name }: { name: keyof typeof PATHS }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>

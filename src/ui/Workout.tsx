@@ -1,3 +1,5 @@
+import { schedule } from '../domain/schedule'
+import { TodayCard } from './Learn'
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Entry, Exercise, Feedback, SetRow, SetType, Workout } from '../domain/types'
@@ -62,6 +64,8 @@ export function WorkoutView({ id }: { id?: string }) {
       </header>
       {w.note && <button type="button" className="jot pad" onClick={() => open({ kind: 'note' })}><Icon name="note" />{w.note}</button>}
       {w.status !== 'open' && <div className="notice"><p>{w.status === 'done' ? 'This workout is finished.' : 'You skipped this one.'}</p>{meso.status === 'active' && <button type="button" className="quiet small" onClick={() => reopenWorkout(w.id)}>Reopen</button>}</div>}
+
+      {w.status === 'open' && !doneSets && meso.status === 'active' && w.id === all.find((x) => x.status === 'open')?.id && <TodayCard key={w.id} w={w} slots={schedule(meso, all, Date.now())} map={map} />}
 
       {w.entries.map((e, i) => {
         const ex = exerciseIn(map, e.exerciseId)

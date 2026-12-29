@@ -5,6 +5,7 @@ import { incrementFor } from '../domain/progression'
 import { newId } from '../domain/id'
 import { db, exerciseIn } from '../data/db'
 import { deleteExercise, saveExercise } from '../data/actions'
+import { ProgressChart } from './Progress'
 import { Icon, IconButton, Sheet, Tag, cap, fmt, go, shortDate, useExercises, useSettings } from './common'
 
 const LOAD: Record<string, string> = { bodyweight: 'Bodyweight only', weighted: 'Bodyweight + added load', assisted: 'Assisted (less is harder)', smith: 'Smith machine' }
@@ -28,7 +29,6 @@ function ExerciseList({ muscle, setMuscle, onPick, picked, first, top }: { muscl
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
     return [...(map?.values() ?? [])]
       .filter((e) => (!muscle || e.muscle === muscle) && words.every((w) => `${e.name} ${e.equipment} ${e.muscle}`.toLowerCase().includes(w)))
-      
       .sort((a, b) => Number(first?.includes(b.id) ?? 0) - Number(first?.includes(a.id) ?? 0) || (used?.get(b.id) ?? 0) - (used?.get(a.id) ?? 0) || a.name.localeCompare(b.name))
   }, [map, used, q, muscle, first])
   const create = <li key="create"><button type="button" className="row" onClick={() => setCreating(true)}><span className="mark"><Icon name="plus" /></span><span><b>{q.trim() ? `Create "${q.trim()}"` : 'Create your own'}</b></span></button></li>
@@ -104,7 +104,7 @@ function ExerciseForm({ start, onClose, onSaved }: { start: Exercise; onClose():
 
 export function ExercisesView() {
   const [muscle, setMuscle] = useState<Muscle | null>(null)
-  return <main><header className="top"><h1>Exercises</h1></header><ExerciseList muscle={muscle} setMuscle={setMuscle} onPick={(e) => go(`exercise-${e.id}`)} /></main>
+  return <main><header className="top"><h1>Exercises</h1><button type="button" className="quiet small" onClick={() => go('progress')}><Icon name="chart" />Progress</button></header><ExerciseList muscle={muscle} setMuscle={setMuscle} onPick={(e) => go(`exercise-${e.id}`)} /></main>
 }
 
 /** Newest first. */
@@ -139,6 +139,7 @@ export function ExerciseView({ id }: { id: string }) {
         <div className="actions"><button type="button" className="quiet" onClick={() => setEdit(true)}>Edit</button>
           {e.custom && map.has(id) && <button type="button" className="quiet danger" onClick={async () => { if (await deleteExercise(id)) go('exercises'); else setMsg("This one is part of a meso or template, so it can't be deleted.") }}>Delete</button>}</div>
         {msg && <p className="hint" role="status">{msg}</p>}
+        <ProgressChart exercise={e} />
         <h2>History</h2>
         <History exerciseId={id} />
       </div>

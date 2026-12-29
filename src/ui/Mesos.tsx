@@ -219,6 +219,7 @@ export function MesoView({ id }: { id: string }) {
     lifts.set(e.exerciseId, [...(lifts.get(e.exerciseId) ?? []), { week: w.week, weight: top.weight, reps: top.reps ?? 0 }])
   }
   const most = Math.max(1, ...muscles.values())
+  const late = schedule(meso, workouts, Date.now()).filter((s) => isLate(s) && done.some((w) => w.week === s.week && w.day === s.day)).length
   const set = (s: { weight: number | null; reps: number }) => (s.weight === null ? `${s.reps} reps` : `${fmt(s.weight)} × ${s.reps}`)
   return (
     <main>
@@ -228,6 +229,7 @@ export function MesoView({ id }: { id: string }) {
         <dl className="figures"><div><dd className="num">{done.length}</dd><dt>workouts</dt></div><div><dd className="num">{sets}</dd><dt>sets</dt></div><div><dd className="num">{lifts.size}</dd><dt>exercises</dt></div></dl>
         {meso.note && <p>{meso.note}</p>}
         <h2>Workouts</h2>
+        {late > 0 && <p>{late} {late === 1 ? 'was' : 'were'} done later than planned, and still counted.</p>}
         <Calendar meso={meso} workouts={workouts} onOpen={(w) => go(`log-${w}`)} />
       </div>
       {muscles.size > 0 && <section className="volume"><h2>Sets by muscle</h2>{MUSCLES.filter((m) => muscles.has(m)).map((m) => <div key={m}><Tag muscle={m} /><i style={{ width: `${(muscles.get(m)! / most) * 100}%` }} /><b className="num">{muscles.get(m)}</b></div>)}</section>}
@@ -236,15 +238,19 @@ export function MesoView({ id }: { id: string }) {
   )
 }
 
+import { isLate, schedule, weekdayOf } from '../domain/schedule'
 import { targetRir } from '../domain/progression'
 import type { Workout } from '../domain/types'
 export function Calendar({ meso, workouts, current, onOpen }: { meso: Meso; workouts: Workout[]; current?: string; onOpen(id: string): void }) {
+  const slots = schedule(meso, workouts, Date.now())
   return (
     <div className="scroll"><table className="cal"><thead><tr>{Array.from({ length: meso.weeks }, (_, i) => { const rir = targetRir(i + 1, meso.weeks, meso.deload); return <th key={i} scope="col">{rir === null ? 'Deload' : `Wk ${i + 1}`}<small>{rir === null ? 'easy' : `${rir} left`}</small></th> })}</tr></thead>
       <tbody>{meso.days.map((d, di) => <tr key={d.id}>{Array.from({ length: meso.weeks }, (_, i) => {
         const w = workouts.find((x) => x.week === i + 1 && x.day === di)
         const state = w?.status === 'open' ? (w.entries.some((e) => e.sets.some((s) => s.status === 'done')) ? 'started' : 'ready') : w?.status ?? 'later'
-        return <td key={i}><button type="button" className={state} aria-current={w && w.id === current ? 'true' : undefined} disabled={!w} aria-label={`Week ${i + 1} ${DAYS[d.weekday]}, ${state}`} onClick={() => w && onOpen(w.id)}>{DAYS[d.weekday]}</button></td>
+        const slot = slots.find((x) => x.week === i + 1 && x.day === di)
+        const moved = w?.status === 'done' && slot && isLate(slot) ? DAYS[weekdayOf(slot.date)] : undefined
+        return <td key={i}><button type="button" className={state} aria-current={w && w.id === current ? 'true' : undefined} disabled={!w} aria-label={`Week ${i + 1} ${DAYS[d.weekday]}, ${state}${moved ? `, done on ${moved}` : ''}`} onClick={() => w && onOpen(w.id)}>{DAYS[d.weekday]}{moved && <small>on {moved}</small>}</button></td>
       })}</tr>)}</tbody></table></div>
   )
 }
