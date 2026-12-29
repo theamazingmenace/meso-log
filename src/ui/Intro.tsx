@@ -4,11 +4,13 @@ import { db, saveSettings } from '../data/db'
 import { Icon, Tag, go } from './common'
 
 /** Small still pictures made from the app's own parts, so they always match the real screens. */
+/** Shrunk inside a phone outline, so it reads as an example and not as the page itself. */
 const PlanPicture = () => (
-  <>
-    <div className="days">{['Mon', 'Wed', 'Fri'].map((d, i) => <span key={d} className={i ? '' : 'on'}>{d}</span>)}</div>
-    <ul className="rows">{(['Leg Press', 'Machine Chest Press', 'Cable Row'] as const).map((n, i) => <li key={n}><span className="row"><span><Tag muscle={(['quads', 'chest', 'back'] as const)[i]!} /><b>{n}</b><small>3 sets</small></span></span></li>)}</ul>
-  </>
+  <div className="phone"><div className="screen">
+    <p className="screentitle">Upper, lower</p>
+    <div className="days">{['Mon', 'Tue', 'Thu', 'Fri'].map((d, i) => <span key={d} className={i ? '' : 'on'}>{d}</span>)}</div>
+    <ul className="rows">{([['Bench Press', 'chest'], ['Cable Row', 'back'], ['Lateral Raise', 'shoulders'], ['Incline Curl', 'biceps']] as const).map(([n, m]) => <li key={n}><span className="row"><span><Tag muscle={m} /><b>{n}</b></span><small>3 sets</small></span></li>)}</ul>
+  </div></div>
 )
 const LogPicture = () => (
   <>
