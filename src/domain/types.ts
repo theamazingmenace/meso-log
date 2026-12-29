@@ -107,4 +107,4 @@ export interface Workout {
   finishedAt?: number
 }
 
-export interface Settings { id: 'settings'; unit: 'lb' | 'kg'; speak: boolean; lastBackupAt?: number }
+export interface Settings { id: 'settings'; unit: 'lb' | 'kg'; speak: boolean; lastBackupAt?: number; introSeen?: boolean }

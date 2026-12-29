@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { exportBackup, importBackup, saveSettings } from '../data/db'
-import { Choice, Confirm, shortDate, useSettings } from './common'
+import { Intro } from './Intro'
+import { Choice, Confirm, go, shortDate, useSettings } from './common'
 
 /** The shared review page can't download files. */
 const PREVIEW = import.meta.env.MODE === 'preview'
@@ -10,6 +11,7 @@ export function MoreView() {
   const file = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
   const [incoming, setIncoming] = useState<string | null>(null)
+  const [intro, setIntro] = useState(false)
   const saved = () => saveSettings({ lastBackupAt: Date.now() })
   const download = async () => {
     const d = new Date()
@@ -34,7 +36,9 @@ export function MoreView() {
       <input ref={file} hidden type="file" accept="application/json,.json" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setIncoming(await f.text()) }} />
       <p role="status">{msg}</p>
       <h2>What you can say</h2><ul className="sayings">{['"What\'s my first exercise?"', '"130 for 8, one more set"', '"Same weight, 7"', '"Make that 9"', '"Undo"', '"Note: elbows felt good"', '"Always remember seat on 4"', '"Go to hip thrust"', '"What did I do last time?"', '"Finish workout"'].map((x) => <li key={x}>{x}</li>)}</ul>
+      <h2>How to use this app</h2><button type="button" className="quiet" onClick={() => setIntro(true)}>See the 3 steps</button>
     </div>
+      {intro && <Intro onClose={(finished) => { setIntro(false); if (finished) go('mesos') }} />}
       {incoming && <Confirm title="Restore this backup?" body="It replaces everything in the app now." action="Restore" onClose={() => setIncoming(null)} onYes={async () => { try { await importBackup(incoming); setMsg('Restored.') } catch { setMsg("That file isn't a backup from this app. Nothing changed.") } }} />}
     </main>
   )

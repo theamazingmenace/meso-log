@@ -8,7 +8,20 @@ test('plan, train, finish and review a meso', async ({ page }) => {
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Go to mesos' }).click()
+  await expect(page.getByText('Step 1 of 3')).toBeVisible()
+  await shot(page, '12-intro1')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.getByText('Step 2 of 3')).toBeVisible()
+  await page.waitForTimeout(500); await shot(page, '13-intro2')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.getByText('Step 3 of 3')).toBeVisible()
+  await page.waitForTimeout(500); await shot(page, '14-intro3')
+  await page.getByRole('button', { name: 'Get started' }).click()
+  await expect(page.getByRole('heading', { name: 'Mesos' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Starter templates' })).toBeVisible()
+  await expect(page.getByText('Step 1 of 3')).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/shots/15-mesos.png', fullPage: true })
   await page.getByRole('button', { name: 'Plan a meso' }).click()
   await page.getByLabel('Meso name').fill('Winter block')
   // One day is enough here.
@@ -115,7 +128,7 @@ test('works with no signal after the first visit', async ({ page, context }) => 
   await expect(page.getByRole('button', { name: 'Go to mesos' })).toBeVisible()
 })
 
-const startPlan = async (page: Page) => { await page.goto('/#mesos'); await page.getByRole('button', { name: 'Plan a meso' }).click(); await page.waitForURL(/plan-/) }
+const startPlan = async (page: Page) => { await page.goto('/#mesos'); await page.getByRole('button', { name: 'Skip' }).click(); await page.getByRole('button', { name: 'Plan a meso' }).click(); await page.waitForURL(/plan-/) }
 const pick = async (page: Page, name: string) => { await page.getByLabel('Search exercises').fill(name); await page.getByRole('button', { name: new RegExp(`^${name}`) }).first().click() }
 
 test('search results stay visible above the keyboard', async ({ page }) => {
@@ -175,4 +188,33 @@ test('two tabs on one plan never add to the wrong day', async ({ page, context }
   await expect(page.locator('.sort li')).toHaveCount(1)
   await other.bringToFront()
   await expect(other.locator('.sort li')).toHaveCount(1)
+})
+
+test('starts a meso from a starter template', async ({ page }) => {
+  await page.goto('/#mesos')
+  await page.getByRole('button', { name: 'Skip' }).click()
+  await page.getByRole('button', { name: /^Upper, lower/ }).click()
+  await expect(page.getByText('Mon, Upper A')).toBeVisible()
+  await shot(page, '16-starter')
+  await page.getByRole('button', { name: 'Use this plan' }).click()
+  await expect(page.getByLabel('Meso name')).toHaveValue('Upper, lower')
+  await expect(page.locator('.sort li')).toHaveCount(5)
+  await page.getByRole('button', { name: 'Start meso' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(page.getByRole('heading', { name: /^Week 1/ })).toBeVisible()
+  // The steps can be opened again, and Skip leaves you where you were.
+  await page.getByRole('link', { name: 'More' }).click()
+  await page.getByRole('button', { name: 'See the 3 steps' }).click()
+  await page.getByRole('button', { name: 'Skip' }).click()
+  await expect(page.getByRole('heading', { name: 'More' })).toBeVisible()
+})
+
+test('someone already training never sees the first-use steps', async ({ page }) => {
+  await startPlan(page)
+  // An app from before the steps existed has no record of them, only mesos.
+  await page.evaluate(() => new Promise<void>((ok) => { const r = indexedDB.open('meso'); r.onsuccess = () => { const t = r.result.transaction('settings', 'readwrite'); t.objectStore('settings').clear(); t.oncomplete = () => { r.result.close(); ok() } } }))
+  await page.goto('/#workout'); await page.reload()
+  await expect(page.getByRole('button', { name: 'Go to mesos' })).toBeVisible()
+  await page.waitForTimeout(400)
+  await expect(page.getByText('Step 1 of 3')).toHaveCount(0)
 })

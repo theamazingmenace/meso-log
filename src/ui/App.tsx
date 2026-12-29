@@ -1,5 +1,6 @@
 import { ExerciseView, ExercisesView } from './Exercises'
 import { MesoView, MesosView, PlanView } from './Mesos'
+import { FirstRun } from './Intro'
 import { MoreView } from './More'
 import { WorkoutView } from './Workout'
 import { Icon, useRoute } from './common'
@@ -18,6 +19,7 @@ export function App() {
         : page === 'exercises' ? <ExercisesView /> : page === 'exercise' ? <ExerciseView key={id} id={id} /> : page === 'more' ? <MoreView />
         : <WorkoutView key={id} id={id || undefined} />}
       <nav className="tabs" aria-label="Main">{TABS.map(([to, label, icon]) => <a key={to} href={`#${to}`} aria-current={tab === to ? 'page' : undefined}><Icon name={icon} />{label}</a>)}</nav>
+      <FirstRun />
     </>
   )
 }

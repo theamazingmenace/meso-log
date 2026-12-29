@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { MUSCLES, type Meso, type Muscle, type PlanDay, type PlanSlot, type Priority, type SetType } from '../domain/types'
 import { db, exerciseIn, type ExerciseMap } from '../data/db'
 import { byWeekday, copyMeso, createDraft, deleteMeso, endMeso, newSlot, saveTemplate, startMeso } from '../data/actions'
+import { STARTERS, type Starter } from '../data/starters'
 import { newId } from '../domain/id'
 import { ExercisePicker } from './Exercises'
 import { Choice, Confirm, DAYS, Icon, IconButton, Menu, SET_TYPE, Sheet, SortList, Tag, TextSheet, cap, fmt, go, moved, shortDate, useExercises } from './common'
@@ -16,6 +17,7 @@ export function MesosView() {
   const [dialog, open] = useState<Dialog>(null)
   const [meso, pick] = useState<Meso | null>(null)
   const [tpl, setTpl] = useState<string | null>(null)
+  const [starter, setStarter] = useState<Starter | null>(null)
   if (!mesos || !templates) return null
   const close = () => open(null)
   const by = (s: Meso['status']) => mesos.filter((m) => m.status === s).sort((a, b) => (b.finishedAt ?? b.startedAt ?? b.createdAt) - (a.finishedAt ?? a.startedAt ?? a.createdAt))
@@ -29,14 +31,17 @@ export function MesosView() {
   return (
     <main>
       <header className="top"><h1>Mesos</h1><button type="button" className="main small" onClick={() => open('new')}><Icon name="plus" />New meso</button></header>
-      {!mesos.length && !templates.length && <div className="empty"><p>Plan your first meso: pick your days, add exercises, and start.</p><button type="button" className="main" onClick={() => draft()}>Plan a meso</button></div>}
+      {!mesos.length && !templates.length && <div className="empty"><p>Pick a starter template below, or plan your own.</p><button type="button" className="main" onClick={() => draft()}>Plan a meso</button></div>}
       <Section title="Current" list={by('active')} />
       <Section title="Drafts" list={by('draft')} />
       <Section title="Completed" list={by('done')} />
       {templates.length > 0 && <section><h2>Templates</h2><ul className="rows">{templates.map((t) => (
         <li key={t.id}><button type="button" className="row" onClick={() => draft(t)}><span><b>{t.name}</b><small>{shape(t)}. Tap to plan from it</small></span></button>
           <IconButton icon="more" label={`Options for template ${t.name}`} onClick={() => { setTpl(t.id); open('template') }} /></li>))}</ul></section>}
+      <section><h2>Starter templates</h2><ul className="rows">{STARTERS.map((s) => (
+        <li key={s.id}><button type="button" className="row" onClick={() => setStarter(s)}><span><b>{s.name}</b><small>{shape(s)}</small><small>{s.about}</small></span></button></li>))}</ul></section>
 
+      {starter && <StarterSheet starter={starter} onClose={() => setStarter(null)} onUse={() => draft(starter)} />}
       {dialog === 'new' && <Menu title="New meso" onClose={close} items={[
         { label: 'Start from scratch', onClick: () => draft() },
         ...by('done').concat(by('active')).slice(0, 5).map((m) => ({ label: `Copy ${m.name}`, onClick: () => { pick(m); open('copy') } })),
@@ -58,6 +63,18 @@ export function MesosView() {
         {dialog === 'delete' && <Confirm title={`Delete ${meso.name || 'this plan'}?`} body={meso.status === 'draft' ? "This can't be undone." : "Every workout logged in it is deleted too. This can't be undone."} action="Delete" onClose={close} onYes={() => deleteMeso(meso.id)} />}
       </>}
     </main>
+  )
+}
+
+function StarterSheet({ starter, onUse, onClose }: { starter: Starter; onUse(): void; onClose(): void }) {
+  const map = useExercises()
+  const [busy, setBusy] = useState(false)
+  if (!map) return null
+  return (
+    <Sheet title={starter.name} onClose={onClose} footer={<button type="button" className="main" disabled={busy} onClick={() => { setBusy(true); onUse() }}>Use this plan</button>}>
+      <p>{shape(starter)}. You can change anything before you start.</p>
+      {starter.days.map((d) => <section key={d.id} className="peek"><h3>{DAYS[d.weekday]}, {d.name}</h3><ul>{d.slots.map((s) => <li key={s.id}><span>{exerciseIn(map, s.exerciseId).name}</span><small>{s.sets} sets</small></li>)}</ul></section>)}
+    </Sheet>
   )
 }
 
