@@ -183,9 +183,9 @@ const cases: Record<string, [string, Intent[]][]> = {
   ],
   'not a log': ([
     'I have 2 kids', 'I got 8 hours of sleep', 'should I do 130 for 8', "I'm gonna do 130 for 8", 'last time I did 130 for 8',
-    'I did 130 for 8 last week', 'I weigh 180 pounds', 'I paid 20 for 2 coffees', 'give me 2 minutes', 'wait 5 minutes',
+    'I did 130 for 8 last week', 'I weighed 180 yesterday', 'I paid 20 for 2 coffees', 'give me 2 minutes', 'wait 5 minutes',
     'warmed up with 95 for 10', "I'm not done with the workout", "don't skip this set", 'the gym closes at 9', 'I did 3 miles in 20 minutes',
-    'hello there', '', '   ', 'one of these days', 'that one was hard', 'bodyweight is 180',
+    'hello there', '', '   ', 'one of these days', 'that one was hard',
   ] as string[]).map((t) => [t, []]),
 }
 

@@ -86,7 +86,12 @@ test('plan, train, finish and review a meso', async ({ page }) => {
   await page.getByRole('button', { name: 'Log set' }).click()
   await expect(page.getByText('Any joint pain?')).toBeVisible()
   await shot(page, '5-feedback')
+  await page.getByRole('button', { name: 'About pump' }).click()
+  await expect(page.getByText('from blood filling it')).toBeVisible()
+  await shot(page, '18-pump')
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('group', { name: 'Any joint pain?' }).getByRole('button', { name: 'None' }).click()
+  await expect(page.getByText('Any joint pain?')).toHaveCount(0)
   // A note, pinned.
   await page.getByRole('button', { name: 'Options for Prone Row' }).click()
   await page.getByRole('button', { name: 'Add a note' }).click()
@@ -108,6 +113,11 @@ test('plan, train, finish and review a meso', async ({ page }) => {
       await expect(page.locator('.set.done')).toHaveCount(count + 1)
     }
     await page.getByRole('button', { name: 'Finish workout' }).click()
+    await expect(page.getByRole('heading', { name: 'Best sets' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Read the study' })).toBeVisible()
+    await noSideScroll(page)
+    if (week < 3) await page.screenshot({ path: `test-results/shots/17-finish${week}.png`, fullPage: true })
+    await page.getByRole('button', { name: week < 4 ? 'Done' : 'See your meso', exact: true }).click()
   }
   await expect(page.getByRole('heading', { name: 'Winter block' })).toBeVisible()
   await expect(page.getByText('Top sets, first to last')).toBeVisible()
@@ -233,7 +243,7 @@ test('today card, videos, and a missed day', async ({ page, context }) => {
   await restore(page)
   await page.getByRole('link', { name: 'Workout' }).click()
   const card = page.getByRole('region', { name: 'Today' })
-  await expect(card).toContainText('Workout 6 of 10')
+  await expect(card).toContainText('6 of 10')
   await expect(card).toContainText("It's still workout 6")
   await shot(page, '20-today')
   const opened = context.waitForEvent('page')
@@ -254,9 +264,12 @@ test('today card, videos, and a missed day', async ({ page, context }) => {
   await expect(page.getByRole('button', { name: /Week 1 .*done on/ })).toBeVisible()
   await shot(page, '24-calendar')
   await page.getByRole('button', { name: 'Close' }).click()
-  // It gets out of the way once training starts.
+  // It folds down once training starts, and opens again.
   await page.getByRole('button', { name: 'Log set' }).click()
-  await expect(card).toHaveCount(0)
+  await expect(card.getByRole('link')).toHaveCount(0)
+  await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(300); await shot(page, '27-folded')
+  await card.getByRole('button', { name: /6 of 10/ }).click()
+  await expect(card.getByRole('link')).toBeVisible()
 })
 
 test('progress lines', async ({ page }) => {
@@ -274,4 +287,49 @@ test('progress lines', async ({ page }) => {
   await page.getByRole('button', { name: 'Estimated max' }).click()
   await expect(page.locator('.plot b')).toHaveText('173 lb')
   await noSideScroll(page)
+})
+
+test('logging panel folds away and the tab bar makes room', async ({ page }) => {
+  await restore(page)
+  await page.getByRole('link', { name: 'Workout' }).click()
+  const tabs = page.getByRole('navigation', { name: 'Main' })
+  const dock = page.getByRole('complementary', { name: 'Current set' })
+  const full = (await dock.boundingBox())!.height
+  await page.mouse.wheel(0, 500); await page.waitForTimeout(400)
+  await expect(tabs).not.toBeInViewport()
+  await shot(page, '28-scrolled')
+  await page.getByRole('button', { name: /Minimize logging/ }).click()
+  await page.waitForTimeout(300)
+  expect((await dock.boundingBox())!.height).toBeLessThan(full / 2)
+  await shot(page, '29-mini')
+  await page.getByRole('button', { name: 'Log', exact: true }).click()
+  await expect(page.locator('.set.done')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /Open logging/ })).toBeVisible()
+  await page.mouse.wheel(0, -200)
+  await expect(tabs).toBeInViewport()
+  // Tapping a set opens it again.
+  await page.locator('.set.todo').first().click()
+  await expect(page.getByRole('button', { name: /Minimize logging/ })).toBeVisible()
+  await noSideScroll(page)
+})
+
+test('adds up plates and remembers the bar', async ({ page }) => {
+  await startPlan(page)
+  for (let i = 0; i < 3; i++) { await page.locator('.dayname').click(); await page.getByRole('button', { name: 'Remove day' }).click() }
+  await page.getByRole('button', { name: 'Add exercises' }).click()
+  await pick(page, 'Barbell Hip Thrust')
+  await page.getByRole('button', { name: 'Add 1' }).click()
+  await page.getByRole('button', { name: 'Start meso' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await page.getByRole('button', { name: 'Plates' }).click()
+  const add = page.getByRole('button', { name: 'Add 45 to each side' })
+  await add.click(); await add.click()
+  await shot(page, '30-plates')
+  await expect(page.getByRole('button', { name: 'Use 225 lb' })).toBeVisible()
+  await page.getByRole('group', { name: 'Bar weight' }).getByRole('button', { name: 'None' }).click()
+  await page.getByRole('button', { name: 'Use 180 lb' }).click()
+  await expect(page.getByLabel('lb', { exact: true })).toHaveValue('180')
+  await page.getByRole('button', { name: 'Plates' }).click()
+  await expect(page.getByRole('button', { name: 'Take off 45' })).toHaveCount(2)
+  await expect(page.getByRole('group', { name: 'Bar weight' }).getByRole('button', { name: 'None' })).toHaveAttribute('aria-pressed', 'true')
 })

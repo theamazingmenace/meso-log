@@ -7,7 +7,7 @@ export const sampleBackup = (now: Date) => {
   const days = [{ id: 'a', name: 'Pull', weekday: wd(16), slots: [] }, { id: 'b', name: 'Legs', weekday: wd(15), slots: [] }]
   const work = (week: number, day: number, ago: number | null) => ({
     id: `w${week}${day}`, mesoId: 'm', week, day, name: day ? 'Legs' : 'Pull', status: ago === null ? 'open' : 'done', finishedAt: ago === null ? undefined : back(ago),
-    entries: (day ? legs : ids).map(([exerciseId, kg, reps], i) => ({ id: `e${week}${day}${i}`, exerciseId, feedback: {}, sets: [0, 1, 2].map((n) => ({ id: `s${week}${day}${i}${n}`, type: 'straight', targetWeight: kg + week * 5, targetReps: reps, weight: ago === null ? null : kg + week * 5, reps: ago === null ? null : reps - n, status: ago === null ? 'todo' : 'done', doneAt: ago === null ? undefined : back(ago) })) })),
+    entries: (day ? legs : ids).map(([exerciseId, kg, reps], i) => ({ id: `e${week}${day}${i}`, exerciseId, feedback: {}, ...(week > 1 ? { last: [0, 1, 2].map((n) => ({ weight: kg + week * 5 - 5, reps: reps - n })) } : {}), sets: [0, 1, 2].map((n) => ({ id: `s${week}${day}${i}${n}`, type: 'straight', targetWeight: kg + week * 5, targetReps: reps, weight: ago === null ? null : kg + week * 5, reps: ago === null ? null : reps - n, status: ago === null ? 'todo' : 'done', doneAt: ago === null ? undefined : back(ago) })) })),
   })
   return JSON.stringify({ app: 'meso', version: 1, data: { exercises: [], templates: [], settings: [], mesos: [{ id: 'm', name: 'Back block', weeks: 5, deload: true, days, priorities: {}, status: 'active', createdAt: 0, startedAt: back(16) }],
     workouts: [work(1, 0, 16), work(1, 1, 14), work(2, 0, 9), work(2, 1, 8), work(3, 0, 2), work(3, 1, null)] } })

@@ -269,7 +269,7 @@ const ROWS: readonly Row[] = [
   ['Hanging Leg Raise', 'abs', 'bodyweight'],
   ['Leg Raise (Lying)', 'abs', 'bodyweight'],
   ['V-Up', 'abs', 'bodyweight'],
-  ['Ab Wheel Rollout', 'abs', 'other'],
+  ['Ab Wheel Rollout', 'abs', 'bodyweight'],
 ]
 
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')

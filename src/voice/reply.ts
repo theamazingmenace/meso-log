@@ -61,5 +61,5 @@ export function confirmLog({ weight, reps, setsLeft, nextExercise, unit }: Confi
 }
 
 export function notUnderstood(): string {
-  return "Sorry, I didn't catch that. You can say something like 130 for 8."
+  return "Sorry, I didn't catch that. Say the weight and reps, like 130 for 8, or type it."
 }

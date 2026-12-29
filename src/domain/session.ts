@@ -2,6 +2,7 @@ import type { Entry, Exercise, Feedback, SetRow, Workout } from './types'
 import type { Intent } from '../voice/parse'
 import { confirmLog, describeExercise, notUnderstood } from '../voice/reply'
 import { newId } from './id'
+import { barFor } from './plates'
 
 /** Pure edits to one workout. Every function returns a new workout. */
 
@@ -37,13 +38,16 @@ export function logSet(w: Workout, entryId: string, setId: string, done: { weigh
     if (!before) return e
     const isNew = before.status !== 'done'
     const changedLoad = done.weight !== before.targetWeight
+    const opens = at === e.sets.findIndex((s) => s.type === 'straight')
     return {
       ...e,
       sets: e.sets.map((s, i) => {
         if (i === at) return { ...s, ...done, status: 'done' as const, doneAt: isNew ? Date.now() : s.doneAt }
+        // Match sets repeat the first set, so they come ready to log.
+        if (opens && i > at && s.status === 'todo' && s.type === 'myorep-match') return { ...s, weight: done.weight, reps: done.reps }
         // Only the shown numbers change: targets stay as suggested, so fewer reps later is not read as a miss.
         // A weight the app did not suggest carries down to the sets still to do.
-        if (isNew && changedLoad && i > at && s.status === 'todo') return { ...s, weight: done.weight, reps: done.reps }
+        if (isNew && changedLoad && i > at && s.status === 'todo') return { ...s, weight: done.weight, reps: s.type === 'myorep-match' ? shownReps(s) : done.reps }
         return s
       }),
     }
@@ -77,7 +81,11 @@ export function setRemaining(w: Workout, entryId: string, n: number): Workout {
 
 /** The first set stays straight: it is the activation set the others build on. */
 export const setTypeFor = (w: Workout, entryId: string, type: SetRow['type']) =>
-  mapEntry(w, entryId, (e) => ({ ...e, sets: e.sets.map((s, i) => ({ ...s, type: i === 0 ? 'straight' : type })) }))
+  mapEntry(w, entryId, (e) => {
+    const first = e.sets[0]
+    const copy = type === 'myorep-match' && first?.status === 'done' ? { weight: first.weight, reps: first.reps } : {}
+    return { ...e, sets: e.sets.map((s, i) => (i === 0 ? { ...s, type: 'straight' as const } : { ...s, type, ...(s.status === 'todo' ? copy : {}) })) }
+  })
 
 /** Pump, workload and soreness are about a muscle, so the answer goes on each of its exercises. */
 export function answer(w: Workout, entryId: string, patch: Feedback, sameMuscle: (exerciseId: string) => boolean): Workout {
@@ -145,7 +153,8 @@ export function applyIntents(start: Workout, picked: string | null, intents: Int
           if (!set) { w = addSet(w, entry.id); set = nextSet(w.entries.find((e) => e.id === entry.id))! }
           const reps = it.reps ?? shownReps(set)
           const bodyweight = getExercise(entry.exerciseId).equipment === 'bodyweight'
-          const weight = bodyweight ? null : it.weight ?? shownWeight(set)
+          const said = it.weight === undefined ? undefined : it.weight + (it.perSide ? barFor(getExercise(entry.exerciseId), unit) : 0)
+          const weight = bodyweight ? null : said ?? shownWeight(set)
           if (reps === null) { says.push('How many reps?'); break }
           if (weight === null && !bodyweight) { says.push('What weight? Say it like 130 for 8.'); break }
           w = logSet(w, entry.id, set.id, { weight, reps, ...(it.rir !== undefined ? { rir: it.rir } : {}) })
@@ -176,6 +185,11 @@ export function applyIntents(start: Workout, picked: string | null, intents: Int
         if (it.weight !== undefined) w = mapEntry(w, last.entry.id, (e) => ({ ...e, sets: e.sets.map((s) => (s.status === 'todo' ? { ...s, weight } : s)) }))
         says.push(`Fixed. ${weight === null ? `${reps} reps` : `${weight} for ${reps}`}.`)
         logged = null
+        break
+      }
+      case 'bodyweight': {
+        w = { ...w, bodyweight: it.weight }
+        says.push(`Bodyweight ${it.weight}.`)
         break
       }
       case 'undo': {

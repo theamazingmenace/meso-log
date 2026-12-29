@@ -33,7 +33,8 @@ const PATHS = {
   grip: 'M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01', mic: 'M12 4a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0v-5A2.5 2.5 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21',
   note: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8.5 9h7M8.5 12.5h4', pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7', calendar: 'M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4',
   play: 'M8 5.5v13l11-6.5z', chart: 'M4 19h16M5 15l4.5-5 4 3L19 6',
-  bar: 'M2 12h20M6 6.5v11M18 6.5v11M3.5 9v6M20.5 9v6', stack: 'M4 6h16M4 12h16M4 18h10', list: 'M8 6h12M8 12h12M8 18h12M4 6v.01M4 12v.01M4 18v.01', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  bar: 'M2 12h20M6 6.5v11M18 6.5v11M3.5 9v6M20.5 9v6', weeks: 'M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4M8 13.8v.01M12 13.8v.01M16 13.8v.01M8 17v.01M12 17v.01', lifter: 'M2.5 5h19M5 2.5v5M19 2.5v5M12 7.6a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 1 0 0-3.4M8 5l1.2 6.2L12 13.5l2.8-2.3L16 5M12 13.5V17l-3 4.5M12 17l3 4.5',
+  info: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 1 0 0-17M12 11v5M12 8v.01', down: 'M6 9.5l6 6 6-6', up: 'M6 14.5l6-6 6 6', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
 }
 export const Icon = ({ name }: { name: keyof typeof PATHS }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>
 export const IconButton = ({ icon, label, onClick, className = '' }: { icon: keyof typeof PATHS; label: string; onClick(): void; className?: string }) =>

@@ -3,17 +3,36 @@ import { TodayCard } from './Learn'
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Entry, Exercise, Feedback, SetRow, SetType, Workout } from '../domain/types'
+import { takesPlates } from '../domain/plates'
 import { incrementFor, targetRir } from '../domain/progression'
 import { addSet, answer, applyIntents, currentEntry, entryFinished, logSet, mapEntry, nextSet, removeSet, reopenSet, setRemaining, setTypeFor, setsLeft, shownReps, shownWeight, skipSet, type VoiceResult } from '../domain/session'
 import { parse } from '../voice/parse'
 import { listen, speak, speechSupported } from '../voice/speech'
 import { db, exerciseIn, type ExerciseMap } from '../data/db'
 import { addEntries, closeWorkout, endMeso, reopenWorkout, saveExercise, setWeeks, swapEntry, updateWorkout } from '../data/actions'
+import { Ask } from './Ask'
 import { ExercisePicker, History } from './Exercises'
 import { Calendar, PrioritySheet } from './Mesos'
+import { PlateSheet } from './Plates'
 import { Choice, Confirm, DAYS, Icon, IconButton, Menu, SET_TYPE, Sheet, SortList, Tag, TextSheet, fmt, go, moved, useExercises, useSettings } from './common'
 
 type Dialog = { kind: 'calendar' | 'menu' | 'note' | 'bodyweight' | 'reorder' | 'add' | 'skip' | 'finish' | 'priorities' | 'end' | 'rename' } | { kind: 'entry' | 'entry-note' | 'type' | 'history' | 'swap' | 'remove'; entry: Entry } | null
+
+/** Scrolling down slides the tab bar away, scrolling up brings it back. */
+function useRoomyScroll() {
+  useEffect(() => {
+    const root = document.documentElement
+    let last = scrollY
+    const f = () => {
+      const y = Math.max(0, scrollY), d = y - last
+      if (Math.abs(d) < 8) return
+      last = y
+      root.toggleAttribute('data-roomy', d > 0 && y > 60)
+    }
+    addEventListener('scroll', f, { passive: true })
+    return () => { removeEventListener('scroll', f); root.removeAttribute('data-roomy') }
+  }, [])
+}
 
 /** With no id, opens the first unfinished workout of the running meso. */
 export function WorkoutView({ id }: { id?: string }) {
@@ -31,6 +50,8 @@ export function WorkoutView({ id }: { id?: string }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [dialog, open] = useState<Dialog>(null)
   const [todayOnly, setTodayOnly] = useState(false)
+  const [mini, setMini] = useState(false)
+  useRoomyScroll()
   if (!data || !map) return null
   const { meso, all, w } = data
   if (!meso || !w) return (
@@ -47,7 +68,7 @@ export function WorkoutView({ id }: { id?: string }) {
   const allDone = w.entries.every((e) => setsLeft(e) === 0)
   const doneSets = w.entries.reduce((n, e) => n + e.sets.filter((s) => s.status === 'done').length, 0)
   const totalSets = w.entries.reduce((n, e) => n + e.sets.length, 0)
-  const finish = async () => { setPicked(null); setEditing(null); const over = await closeWorkout(w.id, 'done'); go(over ? `meso-${meso.id}` : 'workout') }
+  const finish = async () => { setPicked(null); setEditing(null); const over = await closeWorkout(w.id, 'done'); go(doneSets ? `finish-${w.id}` : over ? `meso-${meso.id}` : 'workout') }
   const log = (e: Entry, s: SetRow, weight: number | null, reps: number) => {
     save((x) => logSet(x, e.id, s.id, { weight, reps }))
     const left = e.sets.filter((x) => x.status === 'todo' && x.id !== s.id).length
@@ -56,22 +77,23 @@ export function WorkoutView({ id }: { id?: string }) {
   const trainedBefore = (m: string) => all.some((x) => x.id !== w.id && x.status === 'done' && x.entries.some((e) => muscleOf(e.exerciseId) === m && e.sets.some((s) => s.status === 'done')))
 
   return (
-    <main className={dock ? 'workout docked' : 'workout'}>
+    <main className={!dock ? 'workout' : mini ? 'workout docked mini' : 'workout docked'}>
       <header className="top">
-        <div className="where"><h1>Week {w.week}, {DAYS[day?.weekday ?? 1]}</h1><p>{w.name}. {rir === null ? 'Deload, keep it easy' : `Stop with ${rir} left in the tank`}</p></div>
+        <div className="where"><h1>Week {w.week}, {DAYS[day?.weekday ?? 1]}</h1></div>
         <IconButton icon="calendar" label="All workouts" onClick={() => open({ kind: 'calendar' })} /><IconButton icon="more" label="Workout options" onClick={() => open({ kind: 'menu' })} />
         <progress max={totalSets || 1} value={doneSets} aria-label="Sets done" />
       </header>
       {w.note && <button type="button" className="jot pad" onClick={() => open({ kind: 'note' })}><Icon name="note" />{w.note}</button>}
       {w.status !== 'open' && <div className="notice"><p>{w.status === 'done' ? 'This workout is finished.' : 'You skipped this one.'}</p>{meso.status === 'active' && <button type="button" className="quiet small" onClick={() => reopenWorkout(w.id)}>Reopen</button>}</div>}
 
-      {w.status === 'open' && !doneSets && meso.status === 'active' && w.id === all.find((x) => x.status === 'open')?.id && <TodayCard key={w.id} w={w} slots={schedule(meso, all, Date.now())} map={map} />}
+      {w.status === 'open' && meso.status === 'active' && w.id === all.find((x) => x.status === 'open')?.id && <TodayCard key={w.id} w={w} slots={schedule(meso, all, Date.now())} map={map} started={doneSets > 0} />}
 
       {w.entries.map((e, i) => {
         const ex = exerciseIn(map, e.exerciseId)
         const firstOfMuscle = w.entries.findIndex((x) => muscleOf(x.exerciseId) === ex.muscle) === i
         const lastOfMuscle = w.entries.filter((x) => muscleOf(x.exerciseId) === ex.muscle).every(entryFinished) && w.entries.map((x) => muscleOf(x.exerciseId)).lastIndexOf(ex.muscle) === i
         const did = e.sets.some((s) => s.status === 'done')
+        const asks = w.status === 'open'
         const give = (p: Feedback) => save((x) => answer(x, e.id, p, (y) => muscleOf(y) === ex.muscle))
         return (
           <article key={e.id} className={dock?.e.id === e.id ? 'entry now' : 'entry'} id={`e-${e.id}`}>
@@ -79,10 +101,10 @@ export function WorkoutView({ id }: { id?: string }) {
               <IconButton icon="more" label={`Options for ${ex.name}`} onClick={() => open({ kind: 'entry', entry: e })} /></header>
             {ex.note && <p className="pinned"><Icon name="pin" />{ex.note}</p>}
             {e.note && <button type="button" className="jot" onClick={() => open({ kind: 'entry-note', entry: e })}><Icon name="note" />{e.note}</button>}
-            {firstOfMuscle && w.status === 'open' && !did && trainedBefore(ex.muscle) && e.feedback.soreness === undefined && <Ask q={`Sore ${ex.muscle} since last time?`} options={['Never', 'Healed early', 'Just in time', 'Still sore']} onPick={(soreness) => give({ soreness })} />}
+            {asks && firstOfMuscle && !did && trainedBefore(ex.muscle) && <Ask topic="soreness" q={`Sore ${ex.muscle} since last time?`} value={e.feedback.soreness} onPick={(soreness) => give({ soreness })} />}
             <ol className="sets">{e.sets.map((s, n) => (
               <li key={s.id}><button type="button" className={`set ${s.status}`} aria-current={dock?.s.id === s.id ? 'true' : undefined} disabled={w.status !== 'open'}
-                onClick={() => { if (s.status === 'skipped') save((x) => reopenSet(x, e.id, s.id)); setPicked(e.id); setEditing(s.id) }}>
+                onClick={() => { if (s.status === 'skipped') save((x) => reopenSet(x, e.id, s.id)); setPicked(e.id); setEditing(s.id); setMini(false) }}>
                 <span className="n">{n + 1}</span>
                 <b className="num">{s.status === 'skipped' ? 'Skipped' : <>{ex.equipment !== 'bodyweight' && <>{ex.equipment === 'weighted' && '+'}{fmt(shownWeight(s))}<i> × </i></>}{fmt(shownReps(s))}</>}</b>
                 {s.type !== 'straight' && <em>{s.type === 'myorep' ? 'myo' : 'match'}</em>}
@@ -90,15 +112,16 @@ export function WorkoutView({ id }: { id?: string }) {
                 <span className="tick">{s.status === 'done' && <Icon name="check" />}</span>
               </button></li>))}</ol>
             {e.last && e.last.length > 0 && !entryFinished(e) && <p className="last">Last time: <span className="num">{e.last.map((s) => (s.weight === null ? `${s.reps}` : `${fmt(s.weight)} × ${s.reps}`)).join(', ')}</span></p>}
-            {w.status === 'open' && entryFinished(e) && did && e.feedback.joints === undefined && <Ask q="Any joint pain?" options={['None', 'A little', 'Moderate', 'A lot']} onPick={(joints) => give({ joints })} />}
-            {w.status === 'open' && lastOfMuscle && did && e.feedback.pump === undefined && <Ask q={`How was the ${ex.muscle} pump?`} options={['None', 'Low', 'Good', 'Amazing']} onPick={(pump) => give({ pump })} />}
-            {w.status === 'open' && lastOfMuscle && did && e.feedback.workload === undefined && <Ask q={`Amount of ${ex.muscle} work?`} options={['Too easy', 'Right', 'At my limit', 'Too much']} onPick={(workload) => give({ workload })} />}
+            {dock?.e.id === e.id && e.reason && e.sets.every((s) => s.status === 'todo') && <p className="last">{e.reason}</p>}
+            {asks && entryFinished(e) && did && <Ask topic="joints" q="Any joint pain?" value={e.feedback.joints} onPick={(joints) => give({ joints })} />}
+            {asks && lastOfMuscle && did && <Ask topic="pump" q={`How was the ${ex.muscle} pump?`} value={e.feedback.pump} onPick={(pump) => give({ pump })} />}
+            {asks && lastOfMuscle && did && <Ask topic="workload" q={`Amount of ${ex.muscle} work?`} value={e.feedback.workload} onPick={(workload) => give({ workload })} />}
           </article>
         )
       })}
       {w.status === 'open' && <div className="pad endcap"><button type="button" className="add" onClick={() => open({ kind: 'add' })}><Icon name="plus" />Add exercise</button><button type="button" className={allDone && w.entries.length ? 'main wide' : 'quiet wide'} onClick={() => (allDone ? finish() : open({ kind: 'finish' }))}>Finish workout</button></div>}
 
-      {w.status === 'open' && <Dock dock={dock} unit={settings.unit} map={map} onLog={log} onCancel={editing ? () => setEditing(null) : undefined}
+      {w.status === 'open' && <Dock dock={dock} rir={rir} mini={mini} setMini={setMini} unit={settings.unit} map={map} onLog={log} onCancel={editing ? () => setEditing(null) : undefined}
         onClear={editSet?.s.status === 'done' ? () => { save((x) => reopenSet(x, editSet.e.id, editSet.s.id)); setEditing(null) } : undefined}
         voice={<Voice workout={w} pickedId={pickedId} map={map} unit={settings.unit} speakReplies={settings.speak} onPick={(p) => { setPicked(p); setEditing(null); if (p) document.getElementById(`e-${p}`)?.scrollIntoView({ block: 'center' }) }} onFinish={() => (allDone ? finish() : open({ kind: 'finish' }))} />} />}
 
@@ -172,15 +195,14 @@ function NoteSheet({ ex, entry, onClose, save }: { ex: Exercise; entry: Entry; o
   )
 }
 
-const Ask = ({ q, options, onPick }: { q: string; options: [string, string, string, string]; onPick(v: 0 | 1 | 2 | 3): void }) =>
-  <div className="ask"><p>{q}</p><Choice label={q} options={options.map((o, i) => [i, o] as const)} value={undefined} onChange={(v) => onPick(v as 0 | 1 | 2 | 3)} /></div>
-
-/** The set being done now, in thumb reach. Everything else on the page is a list you can ignore. */
-function Dock({ dock, unit, map, onLog, onCancel, onClear, voice }: { dock?: { e: Entry; s: SetRow }; unit: 'lb' | 'kg'; map: ExerciseMap; onLog(e: Entry, s: SetRow, weight: number | null, reps: number): void; onCancel?: () => void; onClear?: () => void; voice: React.ReactNode }) {
+/** The set being done now, in thumb reach. It folds down to one row for looking through the list. */
+function Dock({ dock, rir, mini, setMini, unit, map, onLog, onCancel, onClear, voice }: { dock?: { e: Entry; s: SetRow }; rir: number | null; mini: boolean; setMini(v: boolean): void; unit: 'lb' | 'kg'; map: ExerciseMap; onLog(e: Entry, s: SetRow, weight: number | null, reps: number): void; onCancel?: () => void; onClear?: () => void; voice: React.ReactNode }) {
   const s = dock?.s
   const start = (v: number | null | undefined) => (v == null ? '' : String(v))
   const [weight, setWeight] = useState('')
   const [reps, setReps] = useState('')
+  const [adding, setAdding] = useState(false)
+  const grab = useRef<number | null>(null)
   // Refill the fields when the set changes. Not a `key`, because that would also restart the voice panel.
   const stamp = s && `${s.id} ${s.status} ${shownWeight(s)} ${shownReps(s)}`
   const [filled, setFilled] = useState<string>()
@@ -196,16 +218,23 @@ function Dock({ dock, unit, map, onLog, onCancel, onClear, voice }: { dock?: { e
   const step = incrementFor(ex, unit)
   const Field = (label: string, value: string, set: (v: string) => void, by: number, id: string) => (
     <div className="dial"><button type="button" aria-label={`Less ${label}`} onClick={() => bump(value, -by, set)}><Icon name="minus" /></button>
-      <label><input id={id} inputMode="decimal" autoComplete="off" value={value} placeholder="–" onFocus={(e) => e.target.select()} onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && ready) onLog(dock.e, s, body ? null : w, Math.round(r!)) }} /><span>{label}</span></label>
+      <label><input id={id} inputMode="decimal" autoComplete="off" value={value} placeholder="–" onFocus={(e) => e.target.select()} onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && ready) log() }} /><span>{label}</span></label>
       <button type="button" aria-label={`More ${label}`} onClick={() => bump(value, by, set)}><Icon name="plus" /></button></div>
   )
+  const log = () => onLog(dock.e, s, body ? null : w, Math.round(r!))
+  const place = `Set ${dock.e.sets.findIndex((x) => x.id === s.id) + 1} of ${dock.e.sets.length}`
+  const numbers = `${body ? '' : `${weight || '–'} × `}${reps || '–'}`
   return (
-    <aside className="dock" aria-label="Current set">
-      <p className="doing"><b>{ex.name}</b><span>Set {dock.e.sets.findIndex((x) => x.id === s.id) + 1} of {dock.e.sets.length}</span></p>
-      {dock.e.reason && dock.e.sets.every((x) => x.status === 'todo') && <p className="why">{dock.e.reason}</p>}
-      <div className="dials">{!body && Field(ex.equipment === 'assisted' ? `${unit} assist` : ex.equipment === 'weighted' ? `${unit} added` : unit, weight, setWeight, step, 'dock-weight')}{Field('reps', reps, setReps, 1, 'dock-reps')}</div>
-      <div className="go">{voice}{onClear ? <button type="button" className="quiet" onClick={onClear}>Unlog</button> : onCancel && <button type="button" className="quiet" onClick={onCancel}>Cancel</button>}
-        <button type="button" className="main wide" disabled={!ready} onClick={() => onLog(dock.e, s, body ? null : w, Math.round(r!))}>{s.status === 'done' ? 'Update set' : 'Log set'}</button></div>
+    <aside className={mini ? 'dock mini' : 'dock'} aria-label="Current set">
+      <div className="doing"><button type="button" className="fold" aria-expanded={!mini} aria-label={`${ex.name}, ${place}. ${mini ? 'Open logging' : 'Minimize logging'}`}
+        onPointerDown={(e) => { grab.current = e.clientY }} onPointerUp={(e) => { const d = e.clientY - (grab.current ?? e.clientY); if (d > 24) setMini(true); else if (d < -24) setMini(false) }}
+        onClick={(e) => { if (e.detail === 0 || Math.abs(e.clientY - (grab.current ?? e.clientY)) <= 24) setMini(!mini) }}>
+        <Icon name={mini ? 'up' : 'down'} /><span><b>{ex.name}</b><small>{mini ? <>{place}, <b className="num">{numbers}</b></> : `${place}, ${rir === null ? 'keep it easy' : `stop with ${rir} left`}`}</small></span></button>
+        {!mini && !body && takesPlates(ex) && <button type="button" className="quiet small" onClick={() => setAdding(true)}>Plates</button>}</div>
+      {adding && <PlateSheet ex={ex} unit={unit} start={w} onUse={(t) => setWeight(String(t))} onClose={() => setAdding(false)} />}
+      <div className="dials" hidden={mini}>{!body && Field(ex.equipment === 'assisted' ? `${unit} assist` : ex.equipment === 'weighted' ? `${unit} added` : unit, weight, setWeight, step, 'dock-weight')}{Field('reps', reps, setReps, 1, 'dock-reps')}</div>
+      <div className="go">{voice}{mini ? null : onClear ? <button type="button" className="quiet" onClick={onClear}>Unlog</button> : onCancel && <button type="button" className="quiet" onClick={onCancel}>Cancel</button>}
+        <button type="button" className="main wide" disabled={!ready} onClick={log}>{mini ? 'Log' : s.status === 'done' ? 'Update set' : 'Log set'}</button></div>
     </aside>
   )
 }

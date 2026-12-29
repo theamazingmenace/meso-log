@@ -18,10 +18,12 @@ const VideoLink = ({ video, detail }: { video: Video; detail: string }) => (
 
 const when = (day: number, today: number) => (day === today ? 'today' : day === today + 1 ? 'tomorrow' : DAYS[weekdayOf(day)]!)
 
-/** What today is, before the first set. It leaves once training starts, so nothing competes with logging. */
-export function TodayCard({ w, slots, map }: { w: Workout; slots: Slot[]; map: ExerciseMap }) {
+/** What today is. It folds down to one row once training starts, and opens again with a tap. */
+export function TodayCard({ w, slots, map, started }: { w: Workout; slots: Slot[]; map: ExerciseMap; started: boolean }) {
   const watched = useWatched()
   const [skip, setSkip] = useState(0)
+  const [chosen, setChosen] = useState<boolean | null>(null)
+  const open = chosen ?? !started
   const [idea, setIdea] = useState('')
   const [saved, setSaved] = useState('')
   const i = slots.findIndex((s) => s.week === w.week && s.day === w.day)
@@ -43,8 +45,8 @@ export function TodayCard({ w, slots, map }: { w: Workout; slots: Slot[]; map: E
   }
   return (
     <section className="today" aria-label="Today">
-      <h2>Workout {slot.number} of {slots.length}</h2>
-      {isLate(slot) ? <p>Planned for {DAYS[weekdayOf(slot.planned)]}. It's still workout {slot.number}, so nothing is skipped.{next && ` Do it today and workout ${next.number} is ${when(next.date, today)}.`}</p>
+      <h2><button type="button" className="fold" aria-expanded={open} onClick={() => setChosen(!open)}><span>{slot.number} of {slots.length}</span>{!open && pick && <small>{pick.video.title}</small>}<Icon name={open ? 'up' : 'down'} /></button></h2>
+      {open && <div className="todaybody">{isLate(slot) ? <p>Planned for {DAYS[weekdayOf(slot.planned)]}. It's still workout {slot.number}, so nothing is skipped.{next && ` Do it today and workout ${next.number} is ${when(next.date, today)}.`}</p>
         : slot.planned > today && <p>Planned for {when(slot.planned, today)}. You can start early.</p>}
       {exercises[0] && <p>{cap(muscles.join(', '))}. {sets} sets, starting with {exercises[0].name}.</p>}
       {pick && <>
@@ -52,7 +54,7 @@ export function TodayCard({ w, slots, map }: { w: Workout; slots: Slot[]; map: E
         {fresh && !saved && <form onSubmit={(e) => { e.preventDefault(); save() }}><label className="field">What will you try today?<span className="inline"><input id="try-today" autoComplete="off" value={idea} onChange={(e) => setIdea(e.target.value)} /><button type="submit" className="main small" disabled={!idea.trim()}>Save</button></span></label></form>}
         {saved && <p role="status">Saved as a note on {saved}.</p>}
       </>}
-      <div className="actions">{picks.length > 1 && <button type="button" className="quiet small" onClick={() => { setSkip(skip + 1); setSaved('') }}>Another video</button>}<button type="button" className="quiet small" onClick={() => go('learn')}>All videos and papers</button></div>
+      <div className="actions">{picks.length > 1 && <button type="button" className="quiet small" onClick={() => { setSkip(skip + 1); setSaved('') }}>Another video</button>}<button type="button" className="quiet small" onClick={() => go('learn')}>All videos and papers</button></div></div>}
     </section>
   )
 }

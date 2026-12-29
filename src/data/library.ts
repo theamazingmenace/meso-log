@@ -9,6 +9,13 @@ export interface Paper { pmid: string; title: string; finding: string; who: stri
 export const LIBRARY_CHECKED = data.checked
 export const VIDEOS = data.videos as Video[]
 export const PAPERS = data.papers as Paper[]
+/** One soft reminder after each workout. Claims come from the abstracts and nothing else. */
+export const REMINDERS: { text: string; proof: string; pmid: string }[] = [
+  { text: 'Have some water.', proof: 'Across 28 studies, being dehydrated cut strength by about 5% and muscle endurance by about 8%.', pmid: '26178327' },
+  { text: 'Get a good night of sleep.', proof: 'In a small trial of 13 people, one night without sleep cut muscle building by 18%.', pmid: '33400856' },
+  { text: 'Get your protein in today.', proof: 'Across 49 trials, extra protein added muscle and strength, up to a total of about 0.7 g per lb (1.6 g per kg) of bodyweight a day.', pmid: '28698222' },
+  { text: 'Keep moving a little tomorrow.', proof: 'A review of 99 studies found easy movement and massage both reduced soreness after training.', pmid: '29755363' },
+]
 export const videoUrl = (v: Video) => `https://www.youtube.com/watch?v=${v.id}`
 export const paperUrl = (p: Paper) => `https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/`
 

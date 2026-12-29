@@ -8,7 +8,8 @@
 
 export type Intent =
   /** No weight: use the prefilled one. Neither weight nor reps ("same again"): repeat what is prefilled. */
-  | { kind: 'log'; weight?: number; reps?: number; count?: number; rir?: number }
+  | { kind: 'log'; weight?: number; reps?: number; count?: number; rir?: number; /** The weight is plates only, so the bar still has to be added. */ perSide?: true }
+  | { kind: 'bodyweight'; weight: number }
   | { kind: 'remaining'; sets: number }
   | { kind: 'ask'; what: 'first' | 'next' | 'current' | 'last-time' | 'left' | 'plan'; exercise?: string }
   | { kind: 'note'; text: string; pin: boolean }
@@ -124,7 +125,26 @@ function isPronounOne(t: string[], i: number): boolean {
 
 // ---------------------------------------------------------------- normalise
 
-function normalize(text: string): string {
+const PLATE = '(?:[2-6](?:45|35|25)(?: (?:lb|kg))? plates?|(?:\\d+(?:\\.\\d+)?(?: x)? )?(?:(?:45|35|25|20|15|10|5|2\\.5|1\\.25)(?: (?:lb|kg))?(?: plates?)?|plates?))'
+/** "2 45 lb plates and a 10 on each side". Said with a side, so "50 each side" for one dumbbell is left alone unless plates are named. */
+const PLATE_LOAD = new RegExp(`\\b(?:a )?(${PLATE}(?:(?: ,)?(?: and| plus)?(?: a)? ${PLATE})*) (?:on |per |for )?(?:each|per|a|both|either) sides?\\b`, 'g')
+const PER_SIDE = 'perside'
+
+const addPlates = (unit: Unit) => (all: string, list: string): string => {
+  let sum = 0, named = /plate/.test(list)
+  for (const m of list.matchAll(new RegExp(PLATE, 'g'))) {
+    const n = m[0].replace(/ (?:lb|kg|plates?|x)\b/g, '').split(' ').filter((x) => /^\d/.test(x)).map(Number)
+    const plain = /^(\d+(?:\.\d+)? )?plates?$/.test(m[0])
+    // "two 45s" is often written as 245.
+    if (plain) sum += (n[0] ?? 1) * (unit === 'lb' ? 45 : 20)
+    else if (n.length === 1 && n[0]! > 200) sum += Math.floor(n[0]! / 100) * (n[0]! % 100)
+    else if (n.length === 2) { sum += n[0]! * n[1]!; named = true }
+    else sum += n[0] ?? 0
+  }
+  return named && sum > 0 ? `${sum * 2} ${PER_SIDE}` : all
+}
+
+function normalize(text: string, unit: Unit = 'lb'): string {
   const s = text
     .toLowerCase()
     .replace(/[\u2018\u2019'`]/g, '')
@@ -166,6 +186,11 @@ function normalize(text: string): string {
     .replace(/\b(okay|ok|um+|uh+|yeah|yep|yup|alright|all right|just|please|hey|well|not bad|so)\b/g, '')
     .replace(/\b(like|about|around|maybe|roughly) (?=\d)/g, '')
     .replace(/\bset \d (?=\d)/g, '')
+    .replace(PLATE_LOAD, addPlates(unit))
+    .replace(new RegExp(`(?:with |at )?(?:the |a )?bar (?:and|plus|with) (?=\\d+(?:\\.\\d+)? ${PER_SIDE})`, 'g'), 'at ')
+    .replace(/\bi was able to (?:do|get|hit)\b/g, 'i got')
+    .replace(/\bput (\d+(?:\.\d+)?(?: lb| kg)?) on (?:and|,) /g, '$1 and ')
+    .replace(/\b(?:the )?weight(?: was| is|,)? (\d+(?:\.\d+)?(?: lb| kg)?)(?: ,)?(?: and)?(?: the)? reps(?: was| were| is)? (\d+)/g, '$1 for $2')
     .replace(/(\d|lb|kg) (?:dumbbells?|dumbells?)\b/g, '$1')
     .replace(/(\d|lb|kg) (?:in |on |per )?(?:each )?(?:hand|side|arm)\b/g, '$1')
     .replace(/\bi actually (?=did|got|hit)/g, 'i ')
@@ -270,6 +295,8 @@ interface Scan {
   after: string
   canLog: boolean
   canOrder: boolean
+  /** The plates on both sides, when the weight was said as plates. */
+  perSide?: number
   /** Reps in reserve heard before the set itself. */
   rir?: number
 }
@@ -291,7 +318,7 @@ function pushLog(s: Scan, w: string | undefined, u: string | undefined, r: strin
   if (weight !== undefined && reps !== undefined && !u && weight <= 30 && reps >= 40) [weight, reps] = [reps, weight]
   if (reps !== undefined) reps = Math.floor(reps)
   if ((reps ?? 0) > 100 || (weight ?? 0) > 2000) return false
-  const log: Log = { kind: 'log' }
+  const log: Log = { kind: 'log', ...(s.perSide !== undefined && weight === s.perSide ? { perSide: true as const } : {}) }
   if (weight !== undefined) log.weight = toUnit(weight, u, s.unit)
   if (reps !== undefined) log.reps = reps
   if (count && Number(count) > 1) log.count = Number(count)
@@ -424,6 +451,31 @@ const RULES: Rule[] = [
   [`(?:(\\d) sets of|(\\d) (?:x|by)|(?:a |1 )?set of) (\\d+)(?![\\d.])(?: reps)?(?:(?: ,)? (?:at|with|on|for)(?: the)? ${N}(?! rir)${U}|(?: ,)? ${N} (lb|kg))${TAIL}`, (m, s) => pushLog(s, m[4] ?? m[6], m[5] ?? m[7], m[3], m[1] ?? m[2])],
   [`(?:(\\d) sets of|([2-6]) (?:x|by)|(?:a |1 )?set of) (\\d+)(?![\\d.])(?: reps)?(?! (?:lb|kg|x|by)\\b)${TAIL}`, (m, s) => pushLog(s, undefined, undefined, m[3], m[1] ?? m[2])],
 
+  // Said in passing while logging: "I weigh 160 and did 8 reps"
+  [`(?:i (?:weigh|weighed)(?: in at| in)?|(?:my )?bodyweight is|my weight is|im(?: at)?(?= \\d+(?:\\.\\d+)? (?:lb|kg) (?:bodyweight|today))) ${N}${U}(?: (?:bodyweight|today|now))?${TAIL}`, (m, s) => (s.canOrder && Number(m[1]) >= 60 ? (s.out.push({ kind: 'bodyweight', weight: toUnit(Number(m[1]), m[2], s.unit) }), true) : false)],
+
+  // "8 reps of the ab wheel"
+  ['(?:of|on|for|with)(?: the| my)? (?!\\d)(.+)', (m, s) => {
+    const last = s.out.at(-1)
+    if (last?.kind !== 'log' || s.out.at(-2)?.kind === 'goto') return false
+    const hit = matchName(m[1]!, s.names, 0.8)
+    return hit ? (s.out.splice(-1, 0, { kind: 'goto', exercise: hit.original }), consumed(m, hit)) : false
+  }],
+
+  ['(?:got|did|hit|managed) (\\d+(?:\\.\\d+)?) (?:on|of|with)(?: the| my)? (?!\\d)(.+)', (m, s) => {
+    const hit = s.canLog ? matchName(m[2]!, s.names, 0.8) : null
+    if (!hit) return false
+    s.out.push({ kind: 'goto', exercise: hit.original })
+    const n = m[1]!
+    if (!(weightLike(Number(n)) ? pushLog(s, n, undefined, undefined) : pushLog(s, undefined, undefined, n))) { s.out.pop(); return false }
+    return consumed([m[0], m[2]!], hit)
+  }],
+  // "hip thrust 225 for 9", when the full name is longer
+  ['(?!\\d)([a-z]+(?: [a-z]+){0,4}?)(?= (?:(?:i )?(?:did|got|hit|at|with|for) )?\\d)', (m, s) => {
+    const hit = s.canLog && !s.before.trim() ? matchName(m[1]!, s.names, 0.8) : null
+    return hit ? (s.out.push({ kind: 'goto', exercise: hit.original }), true) : false
+  }],
+
   // One set, both numbers
   [`(?:bodyweight|bw) (?:plus|and|with) ${N}${U}${SEP} ${N}${REPS}${TAIL}`, (m, s) => pushLog(s, m[1], m[2], m[3])],
   [`(?:bodyweight|bw)(?: ,)?(?: (?:for|x|by|times))? (\\d+)(?![\\d.])(?: reps)?${TAIL}`, (m, s) => (Number(m[1]) > 60 ? true : pushLog(s, undefined, undefined, m[1]))],
@@ -455,7 +507,7 @@ const RULES: Rule[] = [
   [`same(?: weight| thing)?(?: again)?(?: ,)?(?: (?:for|x|but|and))?(?: i)?(?: only)?(?: (?:got|did|hit))?(?: only)? (\\d+)(?![\\d.])(?! (?:sets|more|lb|kg)\\b)(?: reps)?${TAIL}`, (m, s) => pushLog(s, undefined, undefined, m[1])],
   ['(?:same (?:again|thing|as (?:before|last|the last)(?: (?:set|one|1))?)|ditto)(?=$| ,| (?:and|but|then|im)\\b)', (_, s) => pushLog(s, undefined, undefined, undefined)],
   [`(?:4 )?(\\d+)(?![\\d.]) reps(?! (?:in|left|to go|more)\\b)${COUNT}${TAIL}`, (m, s) => pushLog(s, undefined, undefined, m[1], m[2] ?? m[3])],
-  [`(?:got|did|hit|managed|only|that was|log)(?: only)? (?!${PAIR})${N}${U}${WHEN}${END}${TAIL}`, (m, s) => (m[2] || weightLike(Number(m[1])) ? pushLog(s, m[1], m[2], undefined) : pushLog(s, undefined, undefined, m[1]))],
+  [`(?:got|did|hit|managed|only|that was|log)(?: only)? (?!${PAIR})(?!\\d+ (?:reps )?(?:at|with) \\d)${N}${U}${WHEN}${END}${TAIL}`, (m, s) => (m[2] || weightLike(Number(m[1])) ? pushLog(s, m[1], m[2], undefined) : pushLog(s, undefined, undefined, m[1]))],
   [`(?:used |with )?${N} (lb|kg)${WHEN}(?=$| ,)`, (m, s) => (s.before.trim() ? false : pushLog(s, m[1], m[2], undefined))],
   ['(?:log (?:it|that|this|the|my)(?: set)?|(?:finished|done with|did) (?:that|the|my|this) set|set (?:is )?done)(?=$| ,| (?:and|but|then|whats)\\b)', (_, s) => {
     // "130 for 8, log it" is one set
@@ -464,8 +516,8 @@ const RULES: Rule[] = [
 ]
 
 /** How far a goto phrase reaches: up to the last word that belongs to the name, so "go to hip thrust 130 for 8" still logs. */
-function consumed(m: RegExpExecArray, hit: Name): number {
-  const lead = m[0].length - m[1]!.length
+function consumed(m: ArrayLike<string>, hit: Name): number {
+  const lead = m[0]!.length - m[1]!.length
   const words = m[1]!.split(' ')
   let end = 0
   let at = 0
@@ -481,13 +533,15 @@ const COMPILED = RULES.map(([pattern, run]) => ({ re: new RegExp(`(?:${pattern})
 
 export function parse(text: string, ctx: ParseContext): Intent[] {
   const { before, note } = splitNote(text)
-  const line = normalize(before)
+  let line = normalize(before, ctx.unit)
+  const plates = new RegExp(`(\\d+(?:\\.\\d+)?) ${PER_SIDE}`).exec(line)
+  line = line.replaceAll(` ${PER_SIDE}`, '')
   const names: Name[] = [...new Set(ctx.exerciseNames)]
     .map((original) => { const normal = normalize(original); return { original, normal, tokens: nameTokens(normal) } })
     .filter((n) => n.normal)
     .sort((a, b) => b.normal.length - a.normal.length)
   const out: Intent[] = []
-  const s: Scan = { out, names, unit: ctx.unit, before: '', after: '', canLog: true, canOrder: true }
+  const s: Scan = { out, names, unit: ctx.unit, before: '', after: '', canLog: true, canOrder: true, ...(plates ? { perSide: Number(plates[1]) } : {}) }
 
   const lone = /^\d+(?:\.\d+)?$/.exec(line)
   if (lone && Number(line) > 0) {

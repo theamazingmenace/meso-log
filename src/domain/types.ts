@@ -23,6 +23,8 @@ export interface Exercise {
   custom: boolean
   /** Smallest weight jump available, in the user's unit. Falls back to a default per equipment. */
   increment?: number
+  /** Weight of the bar or empty machine, for adding up plates. */
+  bar?: number
   /** Standing note that shows every time this exercise comes up (seat height, grip). */
   note?: string
 }
