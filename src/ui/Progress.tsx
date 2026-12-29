@@ -17,11 +17,11 @@ function ticks(lo: number, hi: number) {
 }
 
 /** One line for one exercise. Touch, hover or arrow keys pick a session; the numbers for it sit above the plot. */
-export function ProgressChart({ exercise }: { exercise: Exercise }) {
+export function ProgressChart({ exercise, inside }: { exercise: Exercise; /** Folded into another card: no heading, and it opens on the measure that counts weight and reps. */ inside?: boolean }) {
   const { unit } = useSettings()
   const points = useLiveQuery(async () => bestSets(await db.workouts.toArray(), exercise), [exercise])
   const options = measuresFor(exercise)
-  const [measure, setMeasure] = useState<Measure>(options[0]!)
+  const [measure, setMeasure] = useState<Measure>(options[inside ? options.length - 1 : 0]!)
   const [at, setAt] = useState<number | null>(null)
   if (!points?.length) return null
   if (points.length === 1) return <><h2>Progress</h2><p className="hint">One session so far: {setText(points[0]!)}. The graph starts with the next one.</p></>
@@ -42,7 +42,7 @@ export function ProgressChart({ exercise }: { exercise: Exercise }) {
   const label = `${NAMES[measure]} over ${points.length} sessions, from ${fmt(Math.round(values[0]!))} to ${fmt(Math.round(values.at(-1)!))}. Every session is listed under History.`
   return (
     <>
-      <h2>Progress</h2>
+      {!inside && <h2>Progress</h2>}
       {options.length > 1 && <Choice label="Measure" options={options.map((m) => [m, NAMES[m]] as const)} value={measure} onChange={(m) => setMeasure(m)} />}
       <figure className="plot">
         <figcaption><b className="num">{fmt(measure === 'max' ? Math.round(values[cur]!) : values[cur]!)} {measure === 'reps' ? 'reps' : unit}</b><small>{shortDate(p.at)}{measure !== 'reps' && `, best set ${setText(p)}`}</small></figcaption>

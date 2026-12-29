@@ -11,12 +11,23 @@ import { listen, speak, speechSupported } from '../voice/speech'
 import { db, exerciseIn, type ExerciseMap } from '../data/db'
 import { addEntries, closeWorkout, endMeso, reopenWorkout, saveExercise, setWeeks, swapEntry, syncWorkouts, updateWorkout } from '../data/actions'
 import { AnswerSheet, Ask } from './Ask'
+import { ProgressChart } from './Progress'
+import { standing } from '../domain/progress'
 import { ExercisePicker, History } from './Exercises'
 import { Calendar, PrioritySheet } from './Mesos'
 import { PlateSheet } from './Plates'
 import { Choice, Confirm, DAYS, Icon, IconButton, Menu, SET_TYPE, Sheet, SortList, Tag, TextSheet, fmt, go, moved, useExercises, useSettings } from './common'
 
 type Dialog = { kind: 'calendar' | 'menu' | 'note' | 'bodyweight' | 'reorder' | 'add' | 'skip' | 'finish' | 'priorities' | 'end' | 'rename' } | { kind: 'entry' | 'entry-note' | 'answers' | 'type' | 'history' | 'swap' | 'remove'; entry: Entry } | null
+
+/** You against you. The chart stays folded until it is asked for. */
+function Standing({ text, ex }: { text: string; ex: Exercise }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="standing"><button type="button" className="fold" aria-expanded={open} aria-label={`${text}. ${open ? 'Hide' : 'Show'} chart for ${ex.name}`} onClick={() => setOpen(!open)}><Icon name="chart" /><span>{text}</span><Icon name={open ? 'up' : 'down'} /></button>
+      {open && <ProgressChart exercise={ex} inside />}</div>
+  )
+}
 
 /** Scrolling down slides the tab bar away, scrolling up brings it back. */
 function useRoomyScroll() {
@@ -48,6 +59,7 @@ export function WorkoutView({ id }: { id?: string }) {
     all.sort((a, b) => a.week - b.week || a.day - b.day)
     return { meso, all, w: asked ?? all.find((x) => x.status === 'open') }
   }, [id])
+  const history = useLiveQuery(() => db.workouts.toArray(), []) ?? []
   const [pickedId, setPicked] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [dialog, open] = useState<Dialog>(null)
@@ -96,11 +108,13 @@ export function WorkoutView({ id }: { id?: string }) {
         const lastOfMuscle = w.entries.filter((x) => muscleOf(x.exerciseId) === ex.muscle).every(entryFinished) && w.entries.map((x) => muscleOf(x.exerciseId)).lastIndexOf(ex.muscle) === i
         const did = e.sets.some((s) => s.status === 'done')
         const asks = w.status === 'open'
+        const line = asks && standing(history, ex, meso.id, settings.unit)
         const give = (p: Feedback) => save((x) => answer(x, e.id, p, (y) => muscleOf(y) === ex.muscle))
         return (
           <article key={e.id} className={dock?.e.id === e.id ? 'entry now' : 'entry'} id={`e-${e.id}`}>
             <header><button type="button" className="name" onClick={() => { setEditing(null); if (setsLeft(e)) setPicked(e.id) }}><Tag muscle={ex.muscle} /><b>{ex.name}</b></button>
               <IconButton icon="more" label={`Options for ${ex.name}`} onClick={() => open({ kind: 'entry', entry: e })} /></header>
+            {line && <Standing text={line} ex={ex} />}
             {ex.note && <p className="pinned"><Icon name="pin" />{ex.note}</p>}
             {e.note && <button type="button" className="jot" onClick={() => open({ kind: 'entry-note', entry: e })}><Icon name="note" />{e.note}</button>}
             {asks && firstOfMuscle && !did && trainedBefore(ex.muscle) && <Ask topic="soreness" q={`Sore ${ex.muscle} since last time?`} value={e.feedback.soreness} onPick={(soreness) => give({ soreness })} />}

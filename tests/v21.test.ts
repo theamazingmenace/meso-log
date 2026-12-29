@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Entry, Exercise, SetRow, SetType, Workout } from '../src/domain/types'
 import { applyIntents, logSet, setTypeFor } from '../src/domain/session'
 import { platesFor, totalOf } from '../src/domain/plates'
+import { standing } from '../src/domain/progress'
 import { recap } from '../src/domain/recap'
 import { parse } from '../src/voice/parse'
 
@@ -93,5 +94,28 @@ describe('recap', () => {
     const r = recap({ ...workout(entry('bar', [did('a', 90, 5)], [{ weight: 100, reps: 10 }])), deload: true }, get)
     expect(r.lifts[0]!.change).toBeNull()
     expect(r.line).toContain('on purpose')
+  })
+})
+
+describe('standing', () => {
+  const at = (week: number, weight: number | null, reps: number, more: Partial<Workout> = {}, id = 'bar'): Workout =>
+    ({ ...workout(entry(id, [row(`s${week}`, 'straight', { status: 'done', weight, reps, doneAt: (more.mesoId ? 0 : 1000) + week })])), id: `w${week}${more.mesoId ?? ''}`, week, status: 'done', ...more })
+  const line = (list: Workout[], id = 'bar') => standing(list, all[id]!, 'm', 'lb')
+  it('needs two sessions', () => { expect(line([])).toBeNull(); expect(line([at(1, 100, 10)])).toBeNull() })
+  it('counts from the first week of this meso', () => {
+    expect(line([at(1, 100, 10), at(2, 105, 10), at(3, 112, 10)])).toBe('Your best yet, up 12% since week 1')
+    expect(line([at(2, 100, 10), at(3, 110, 10)])).toBe('Your best yet, up 10% since week 2')
+  })
+  it('counts from last time when the meso just started', () => expect(line([at(4, 100, 10, { mesoId: 'old' }), at(1, 105, 10)])).toBe('Your best yet, up 5% since last time'))
+  it('is only a best when it beats every meso', () => expect(line([at(4, 130, 10, { mesoId: 'old' }), at(1, 100, 10), at(2, 110, 10)])).toBe('Up 10% since week 1. Best so far: 130 × 10'))
+  it('never points out a dip', () => expect(line([at(1, 110, 10), at(2, 100, 10)])).toBe('Best so far: 110 × 10'))
+  it('stays honest when level or tiny', () => {
+    expect(line([at(1, 100, 10), at(2, 100, 10)])).toBe('Level with week 1. Best so far: 100 × 10')
+    expect(line([at(1, 1000, 10), at(2, 1001, 10)])).toBe('Your best yet, up a little since week 1')
+  })
+  it('skips deloads', () => expect(line([at(1, 100, 10), at(2, 110, 10), at(3, 90, 5, { deload: true })])).toBe('Your best yet, up 10% since week 1'))
+  it('speaks reps and help for the other kinds', () => {
+    expect(line([at(1, null, 8, {}, 'wheel'), at(2, null, 9, {}, 'wheel')], 'wheel')).toBe('Your best yet, up 1 rep since week 1')
+    expect(line([at(1, 40, 8, {}, 'dip'), at(2, 25, 8, {}, 'dip')], 'dip')).toBe('Your best yet, 15 lb less help since week 1')
   })
 })
