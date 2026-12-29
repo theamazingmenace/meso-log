@@ -306,6 +306,7 @@ test('answers can be changed later, and the finish bar covers nothing', async ({
   await page.getByRole('link', { name: 'Workout' }).click()
   for (let i = 1; i <= 6; i++) { await page.getByRole('button', { name: 'Log set' }).click(); await expect(page.locator('.set.done')).toHaveCount(i) }
   await expect(page.getByText('All sets done')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Talk to log' })).toHaveCount(0)
   await page.getByRole('group', { name: 'How was the quads pump?' }).getByRole('button', { name: 'Low' }).click()
   await expect(page.getByText('How was the quads pump?')).toHaveCount(0)
   await page.getByRole('button', { name: 'Options for Leg Press' }).click()
@@ -369,6 +370,22 @@ test('adds up plates and remembers the bar', async ({ page }) => {
   await page.getByRole('button', { name: 'Plates' }).click()
   await expect(page.getByRole('button', { name: 'Take off 45' })).toHaveCount(2)
   await expect(page.getByRole('group', { name: 'Bar weight' }).getByRole('button', { name: 'None' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('plates never add on top of the suggested weight', async ({ page }) => {
+  await restore(page)
+  await page.getByRole('link', { name: 'Workout' }).click()
+  await expect(page.getByLabel('lb', { exact: true })).toHaveValue('285')
+  await page.getByRole('button', { name: 'Plates' }).click()
+  const add = page.getByRole('button', { name: 'Add 45 to each side' })
+  await expect(page.getByRole('button', { name: 'Show the plates for 285 lb' })).toBeVisible()
+  await add.click(); await add.click()
+  await expect(page.getByText('90 + 90 in plates, machine not counted')).toBeVisible()
+  await page.getByRole('group', { name: 'Machine weight' }).getByRole('button', { name: '75' }).click()
+  await expect(page.getByText('90 + 90 in plates + 75 machine')).toBeVisible()
+  await shot(page, '38-plates')
+  await page.getByRole('button', { name: 'Use 255 lb' }).click()
+  await expect(page.getByLabel('lb', { exact: true })).toHaveValue('255')
 })
 
 test('shows you against you, and beats it live', async ({ page }) => {

@@ -16,7 +16,8 @@ import { standing } from '../domain/progress'
 import { autoBackup } from './backup'
 import { ExercisePicker, History } from './Exercises'
 import { Calendar, PrioritySheet } from './Mesos'
-import { PlateSheet } from './Plates'
+import { celebrate } from './celebrate'
+import { PlateSheet, type Loaded } from './Plates'
 import { Choice, Confirm, DAYS, Icon, IconButton, Menu, SET_TYPE, Sheet, SortList, Tag, TextSheet, fmt, go, moved, useExercises, useSettings } from './common'
 
 type Dialog = { kind: 'calendar' | 'menu' | 'note' | 'bodyweight' | 'reorder' | 'add' | 'skip' | 'finish' | 'priorities' | 'end' | 'rename' } | { kind: 'entry' | 'entry-note' | 'answers' | 'type' | 'history' | 'swap' | 'remove'; entry: Entry } | null
@@ -83,7 +84,8 @@ export function WorkoutView({ id }: { id?: string }) {
   const allDone = w.entries.every((e) => setsLeft(e) === 0)
   const doneSets = w.entries.reduce((n, e) => n + e.sets.filter((s) => s.status === 'done').length, 0)
   const totalSets = w.entries.reduce((n, e) => n + e.sets.length, 0)
-  const finish = async () => { setPicked(null); setEditing(null); const over = await closeWorkout(w.id, 'done'); void autoBackup(); go(doneSets ? `finish-${w.id}` : over ? `meso-${meso.id}` : 'workout') }
+  const wrapUp = async () => { setPicked(null); setEditing(null); const over = await closeWorkout(w.id, 'done'); void autoBackup(); go(doneSets ? `finish-${w.id}` : over ? `meso-${meso.id}` : 'workout') }
+  const finish = () => (doneSets ? celebrate(wrapUp) : void wrapUp())
   const log = (e: Entry, s: SetRow, weight: number | null, reps: number) => {
     save((x) => logSet(x, e.id, s.id, { weight, reps }))
     const left = e.sets.filter((x) => x.status === 'todo' && x.id !== s.id).length
@@ -140,7 +142,7 @@ export function WorkoutView({ id }: { id?: string }) {
 
       {w.status === 'open' && <Dock dock={dock} rir={rir} mini={mini} setMini={setMini} unit={settings.unit} map={map} onLog={log} onFinish={allDone && w.entries.length ? finish : undefined}
         onClear={editSet?.s.status === 'done' ? () => { save((x) => reopenSet(x, editSet.e.id, editSet.s.id)); setEditing(null) } : undefined}
-        voice={<Voice workout={w} pickedId={pickedId} map={map} unit={settings.unit} speakReplies={settings.speak} onPick={(p) => { setPicked(p); setEditing(null); if (p) document.getElementById(`e-${p}`)?.scrollIntoView({ block: 'center' }) }} onFinish={() => (allDone ? finish() : open({ kind: 'finish' }))} />} />}
+        voice={<Voice idle={!dock} workout={w} pickedId={pickedId} map={map} unit={settings.unit} speakReplies={settings.speak} onPick={(p) => { setPicked(p); setEditing(null); if (p) document.getElementById(`e-${p}`)?.scrollIntoView({ block: 'center' }) }} onFinish={() => (allDone ? finish() : open({ kind: 'finish' }))} />} />}
 
       {dialog?.kind === 'calendar' && <Sheet title={meso.name} onClose={close}><Calendar meso={meso} workouts={all} current={w.id} onOpen={(x) => { close(); setPicked(null); setEditing(null); go(`log-${x}`) }} />
         {meso.status === 'active' && <div className="stepper"><span>Length</span><IconButton icon="minus" label="One week less" onClick={() => setWeeks(meso, meso.weeks - 1)} /><b className="num">{meso.weeks} weeks</b><IconButton icon="plus" label="One week more" onClick={() => setWeeks(meso, meso.weeks + 1)} /></div>}<p className="hint">Each workout opens once the same day of the week before is finished.</p></Sheet>}
@@ -222,6 +224,7 @@ function Dock({ dock, rir, mini, setMini, unit, map, onLog, onFinish, onClear, v
   const [weight, setWeight] = useState('')
   const [reps, setReps] = useState('')
   const [adding, setAdding] = useState(false)
+  const [loaded, setLoaded] = useState<Loaded>()
   const grab = useRef<number | null>(null)
   // Refill the fields when the set changes. Not a `key`, because that would also restart the voice panel.
   const stamp = s && `${s.id} ${s.status} ${shownWeight(s)} ${shownReps(s)}`
@@ -229,7 +232,7 @@ function Dock({ dock, rir, mini, setMini, unit, map, onLog, onFinish, onClear, v
   if (stamp !== filled) { setFilled(stamp); setWeight(start(s && shownWeight(s))); setReps(start(s && shownReps(s))) }
   // Voice stays at the same place in the tree in both layouts, so it keeps listening when the set changes.
   if (!dock || !s) return (
-    <aside className="dock mini" aria-label="Workout actions"><p className="doing"><b>{onFinish ? 'All sets done' : 'No exercises yet'}</b></p>{null}{null}
+    <aside className="dock mini" aria-label="Workout actions"><p className="doing">{onFinish && <span className="alldone"><Icon name="check" /></span>}<b>{onFinish ? 'All sets done' : 'No exercises yet'}</b></p>{null}{null}
       <div className="go">{voice}{onFinish && <button type="button" className="main wide" onClick={onFinish}>Finish workout</button>}</div></aside>
   )
   const ex = exerciseIn(map, dock.e.exerciseId)
@@ -254,7 +257,7 @@ function Dock({ dock, rir, mini, setMini, unit, map, onLog, onFinish, onClear, v
         onClick={(e) => { if (e.detail === 0 || Math.abs(e.clientY - (grab.current ?? e.clientY)) <= 24) setMini(!mini) }}>
         <Icon name={mini ? 'up' : 'down'} /><span><b>{ex.name}</b><small>{mini ? <>{place}, <b className="num">{numbers}</b></> : s.status === 'done' ? `${place}, already logged` : `${place}, ${rir === null ? 'keep it easy' : `stop with ${rir} left`}`}</small></span></button>
 </div>
-      {adding && <PlateSheet ex={ex} unit={unit} start={w} onUse={(t) => setWeight(String(t))} onClose={() => setAdding(false)} />}
+      {adding && <PlateSheet ex={ex} unit={unit} now={w} loaded={loaded} onUse={(l) => { setLoaded(l); setWeight(String(l.total)) }} onClose={() => setAdding(false)} />}
       <div className="dials" hidden={mini}>{!body && Field(ex.equipment === 'assisted' ? `${unit} assist` : ex.equipment === 'weighted' ? `${unit} added` : unit, weight, setWeight, step, 'dock-weight')}{Field('reps', reps, setReps, 1, 'dock-reps')}
         {!body && takesPlates(ex) && <button type="button" className="platebtn" onClick={() => setAdding(true)}><Icon name="plates" />Plates</button>}</div>
       <div className="go">{voice}{mini ? null : onClear ? <button type="button" className="quiet" onClick={onClear}>Unlog</button> : null}
@@ -263,7 +266,7 @@ function Dock({ dock, rir, mini, setMini, unit, map, onLog, onFinish, onClear, v
   )
 }
 
-function Voice({ workout, pickedId, map, unit, speakReplies, onPick, onFinish }: { workout: Workout; pickedId: string | null; map: ExerciseMap; unit: 'lb' | 'kg'; speakReplies: boolean; onPick(id: string | null): void; onFinish(): void }) {
+function Voice({ idle, workout, pickedId, map, unit, speakReplies, onPick, onFinish }: { /** Nothing left to log: no mic, but the last reply stays until it is closed. */ idle: boolean; workout: Workout; pickedId: string | null; map: ExerciseMap; unit: 'lb' | 'kg'; speakReplies: boolean; onPick(id: string | null): void; onFinish(): void }) {
   const [shown, setShown] = useState(false)
   const [hearing, setHearing] = useState(false)
   const [heard, setHeard] = useState('')
@@ -307,7 +310,7 @@ function Voice({ workout, pickedId, map, unit, speakReplies, onPick, onFinish }:
   }
   return (
     <>
-      <button type="button" className={`mic ${hearing ? 'live' : ''}`} aria-label={hearing ? 'Stop listening' : 'Talk to log'} onClick={() => (hearing ? session.current?.stop() : start())}><Icon name="mic" /></button>
+      {(!idle || hearing) && <button type="button" className={`mic ${hearing ? 'live' : ''}`} aria-label={hearing ? 'Stop listening' : 'Talk to log'} onClick={() => (hearing ? session.current?.stop() : start())}><Icon name="mic" /></button>}
       {shown && <div className="talk">
         <IconButton icon="x" label="Close voice" onClick={() => { session.current?.cancel(); setHearing(false); setShown(false) }} />
         <p className="heard">{heard || (hearing ? 'Listening' : '')}</p>
