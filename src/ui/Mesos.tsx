@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { MUSCLES, type Meso, type Muscle, type PlanDay, type PlanSlot, type Priority, type SetType } from '../domain/types'
 import { db, exerciseIn, type ExerciseMap } from '../data/db'
+import { autoBackup } from './backup'
 import { byWeekday, copyMeso, createDraft, deleteMeso, endMeso, newSlot, saveTemplate, startMeso } from '../data/actions'
 import { STARTERS, type Starter } from '../data/starters'
 import { newId } from '../domain/id'
@@ -189,7 +190,7 @@ function StartSheet({ meso, onClose }: { meso: Meso; onClose(): void }) {
   const [busy, setBusy] = useState(false)
   const active = useLiveQuery(() => db.mesos.where({ status: 'active' }).first(), [])
   return (
-    <Sheet title="Start meso" onClose={onClose} footer={<button type="button" className="main" disabled={!name.trim() || busy} onClick={async () => { setBusy(true); await startMeso(meso.id, { name: name.trim(), weeks, deload }); onClose(); go('workout') }}>{active ? 'End current and start' : 'Start'}</button>}>
+    <Sheet title="Start meso" onClose={onClose} footer={<button type="button" className="main" disabled={!name.trim() || busy} onClick={async () => { setBusy(true); await startMeso(meso.id, { name: name.trim(), weeks, deload }); void autoBackup(); onClose(); go('workout') }}>{active ? 'End current and start' : 'Start'}</button>}>
       <label className="field">Name<input id="start-name" value={name} onChange={(e) => setName(e.target.value)} /></label>
       <h3>Weeks{deload ? ', including the deload' : ''}</h3><Choice label="Weeks" options={[4, 5, 6, 7, 8].map((n) => [n, String(n)] as const)} value={weeks} onChange={(v) => setWeeks(v)} />
       <label className="check"><input type="checkbox" checked={deload} onChange={(e) => setDeload(e.target.checked)} />Make the last week a deload</label>

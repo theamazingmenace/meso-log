@@ -3,12 +3,13 @@ import { isUp, recap, type Lift } from '../domain/recap'
 import { dayNumber, schedule, weekdayOf } from '../domain/schedule'
 import { db, exerciseIn } from '../data/db'
 import { REMINDERS } from '../data/library'
+import { CAN_AUTO_BACKUP } from './backup'
 import { DAYS, Icon, fmt, go, useExercises, useSettings } from './common'
 
 /** Shown once a workout is finished: what it amounted to, what's next, one soft reminder. */
 export function FinishView({ id }: { id: string }) {
   const map = useExercises()
-  const { unit } = useSettings()
+  const { unit, lastBackupAt = 0, autoBackup } = useSettings()
   const data = useLiveQuery(async () => {
     const w = await db.workouts.get(id)
     const meso = w && await db.mesos.get(w.mesoId)
@@ -38,6 +39,7 @@ export function FinishView({ id }: { id: string }) {
       <section className="tip"><p><b>{tip.text}</b></p><p>{tip.proof}</p><a href={`https://pubmed.ncbi.nlm.nih.gov/${tip.pmid}/`} target="_blank" rel="noreferrer">Read the study</a></section>
       <div className="pad endcap">
         {next && <p className="nextup"><Icon name="calendar" /><span>Next: {next.number} of {slots.length}, {nextName}, {away <= 0 ? 'today' : away === 1 ? 'tomorrow' : DAYS[weekdayOf(next.date)]}</span></p>}
+        {CAN_AUTO_BACKUP && autoBackup !== false && lastBackupAt >= (w.finishedAt ?? Infinity) && <p className="hint">A backup file went to your Downloads.</p>}
         {over ? <button type="button" className="main wide" onClick={() => go(`meso-${meso.id}`)}>See your meso</button> : <button type="button" className="main wide" onClick={() => go('workout')}>Done</button>}
       </div>
     </main>

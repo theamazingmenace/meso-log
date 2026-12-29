@@ -387,3 +387,42 @@ test('shows you against you, and beats it live', async ({ page }) => {
   await noSideScroll(page)
   await shot(page, '35-standing-live')
 })
+
+test('a wiped app comes back from the automatic backup', async ({ page, context }) => {
+  await restore(page)
+  await page.getByRole('link', { name: 'Workout' }).click()
+  for (let i = 1; i <= 6; i++) { await page.getByRole('button', { name: 'Log set' }).click(); await expect(page.locator('.set.done')).toHaveCount(i) }
+  const saved = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Finish workout' }).click()
+  const file = await saved
+  expect(file.suggestedFilename()).toMatch(/^meso-backup-[\d-]+\.json$/)
+  await expect(page.getByText('A backup file went to your Downloads.')).toBeVisible()
+  await file.saveAs('test-results/backup.json')
+  // What "clear cookies and site data" does.
+  const cdp = await context.newCDPSession(page)
+  await page.goto('about:blank')
+  await cdp.send('Storage.clearDataForOrigin', { origin: 'http://localhost:4173', storageTypes: 'all' })
+  await page.goto('/#workout')
+  await page.getByRole('button', { name: 'Skip' }).click()
+  await page.goto('/#workout')
+  await shot(page, '36-empty')
+  await page.getByRole('button', { name: 'Restore a backup' }).click()
+  await page.getByRole("heading", { name: "Backup" }).waitFor(); await shot(page, "37-more")
+  await page.locator('input[type=file]').setInputFiles('test-results/backup.json')
+  await page.getByRole('dialog').getByRole('button', { name: 'Restore' }).click()
+  await expect(page.getByText('Restored.')).toBeVisible()
+  await page.getByRole('link', { name: 'Workout' }).click()
+  await expect(page.getByRole('region', { name: 'Today' })).toContainText('7 of 10')
+  // Turned off, it stays quiet.
+  await page.getByRole('link', { name: 'More' }).click()
+  await page.getByLabel(/Save a file to Downloads/).click()
+  await expect(page.getByLabel(/Save a file to Downloads/)).not.toBeChecked()
+  let more = 0
+  page.on('download', () => more++)
+  await page.getByRole('link', { name: 'Workout' }).click()
+  await page.getByRole('button', { name: 'Log set' }).click()
+  await page.getByRole('button', { name: 'Finish workout' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Finish workout' }).click()
+  await expect(page.getByRole('heading', { name: 'Best sets' })).toBeVisible()
+  expect(more).toBe(0)
+})

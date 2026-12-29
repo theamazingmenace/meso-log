@@ -13,6 +13,7 @@ import { addEntries, closeWorkout, endMeso, reopenWorkout, saveExercise, setWeek
 import { AnswerSheet, Ask } from './Ask'
 import { ProgressChart } from './Progress'
 import { standing } from '../domain/progress'
+import { autoBackup } from './backup'
 import { ExercisePicker, History } from './Exercises'
 import { Calendar, PrioritySheet } from './Mesos'
 import { PlateSheet } from './Plates'
@@ -69,7 +70,7 @@ export function WorkoutView({ id }: { id?: string }) {
   if (!data || !map) return null
   const { meso, all, w } = data
   if (!meso || !w) return (
-    <main><header className="top"><h1>Workout</h1></header><div className="empty"><p>No meso is running. Plan one, then every workout shows up here ready to log.</p><button type="button" className="main" onClick={() => go('mesos')}>Go to mesos</button></div></main>
+    <main><header className="top"><h1>Workout</h1></header><div className="empty"><p>No meso is running. Plan one, then every workout shows up here ready to log.</p><button type="button" className="main" onClick={() => go('mesos')}>Go to mesos</button><p className="lost">Had a log here before?<button type="button" className="quiet small" onClick={() => go('more')}>Restore a backup</button></p></div></main>
   )
   const close = () => open(null)
   const day = meso.days[w.day]
@@ -82,7 +83,7 @@ export function WorkoutView({ id }: { id?: string }) {
   const allDone = w.entries.every((e) => setsLeft(e) === 0)
   const doneSets = w.entries.reduce((n, e) => n + e.sets.filter((s) => s.status === 'done').length, 0)
   const totalSets = w.entries.reduce((n, e) => n + e.sets.length, 0)
-  const finish = async () => { setPicked(null); setEditing(null); const over = await closeWorkout(w.id, 'done'); go(doneSets ? `finish-${w.id}` : over ? `meso-${meso.id}` : 'workout') }
+  const finish = async () => { setPicked(null); setEditing(null); const over = await closeWorkout(w.id, 'done'); void autoBackup(); go(doneSets ? `finish-${w.id}` : over ? `meso-${meso.id}` : 'workout') }
   const log = (e: Entry, s: SetRow, weight: number | null, reps: number) => {
     save((x) => logSet(x, e.id, s.id, { weight, reps }))
     const left = e.sets.filter((x) => x.status === 'todo' && x.id !== s.id).length

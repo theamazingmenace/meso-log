@@ -1,11 +1,9 @@
 import { useRef, useState } from 'react'
 import { exportBackup, importBackup, saveSettings } from '../data/db'
+import { CAN_AUTO_BACKUP, PREVIEW, backupFile, toDownloads } from './backup'
 import { Intro } from './Intro'
 import { sampleBackup } from '../data/sample'
 import { Choice, Confirm, go, shortDate, useSettings } from './common'
-
-/** The shared review page can't download files. */
-const PREVIEW = import.meta.env.MODE === 'preview'
 
 export function MoreView() {
   const s = useSettings()
@@ -15,12 +13,10 @@ export function MoreView() {
   const [intro, setIntro] = useState(false)
   const saved = () => saveSettings({ lastBackupAt: Date.now() })
   const download = async () => {
-    const d = new Date()
-    const name = `meso-backup-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`
-    const f = new File([await exportBackup()], name, { type: 'application/json' })
+    const f = await backupFile()
     try {
       if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] })
-      else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000) }
+      else toDownloads(f)
       await saved(); setMsg('Backup made.')
     } catch (e) { if ((e as Error).name !== 'AbortError') setMsg('That did not work here. Use Copy backup instead.') }
   }
@@ -30,7 +26,9 @@ export function MoreView() {
       <h2>Weight unit</h2><Choice label="Unit" options={[['lb', 'Pounds'], ['kg', 'Kilos']] as const} value={s.unit} onChange={(unit) => saveSettings({ unit })} />
       <p className="hint">This changes the label and the size of the jumps. Numbers you already logged stay as they are.</p>
       <label className="check"><input type="checkbox" checked={s.speak} onChange={(e) => saveSettings({ speak: e.target.checked })} />Say voice replies out loud</label>
-      <h2>Backup</h2><p>Your training log lives on this phone only. Save a copy now and then, so a lost phone doesn't mean a lost log.</p>
+      <h2>Backup</h2><p>Your log lives in this browser. Clearing its site data erases it, but a backup file is safe from that.</p>
+      {CAN_AUTO_BACKUP && <label className="check"><input type="checkbox" checked={s.autoBackup !== false} onChange={(e) => saveSettings({ autoBackup: e.target.checked })} />Save a file to Downloads after every workout</label>}
+      <p>To survive a lost phone too, tap Save backup now and then and send it somewhere else, like Google Drive.</p>
       <p className="hint">{s.lastBackupAt ? `Last backup ${shortDate(s.lastBackupAt)}` : 'No backup yet'}</p>
       <div className="actions">{!PREVIEW && <button type="button" className="main" onClick={download}>Save backup</button>}
         <button type="button" className="quiet" onClick={async () => { try { await navigator.clipboard.writeText(await exportBackup()); await saved(); setMsg('Copied. Paste it somewhere safe.') } catch { setMsg('Copying is blocked here.') } }}>Copy backup</button>
