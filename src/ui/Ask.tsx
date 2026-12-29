@@ -21,6 +21,18 @@ const HELP: Record<Topic, { title: string; what: string; pick: string; use: stri
     pick: '"At my limit" means you could not have done another good set. "Too much" means your last sets fell apart.', use: 'Too easy can add a set next week. At my limit holds. Too much takes one away.' },
 }
 
+/** Every answer given for one exercise, to change after the questions have slid away. */
+export function AnswerSheet({ title, answers, onChange, onClose }: { title: string; answers: Partial<Record<Topic, Answer>>; onChange(topic: Topic, v: Answer): void; onClose(): void }) {
+  const given = (Object.keys(HELP) as Topic[]).filter((t) => answers[t] !== undefined)
+  return (
+    <Sheet title="Your answers" onClose={onClose} footer={<button type="button" className="main wide" onClick={onClose}>Done</button>}>
+      <p className="hint">{title}</p>
+      {given.map((t) => <div key={t} className="answer"><h3>{HELP[t].title}</h3><Choice label={HELP[t].title} options={OPTIONS[t].map((o, i) => [i as Answer, o] as const)} value={answers[t]} onChange={(v) => onChange(t, v)} /></div>)}
+      <p className="hint">Joint pain is for this exercise. The rest count for every exercise of the same muscle today.</p>
+    </Sheet>
+  )
+}
+
 /** One feedback question. Once answered it shows the pick for a moment, then slides away so the rows below don't jump. */
 export function Ask({ topic, q, value, onPick }: { topic: Topic; q: string; value: Answer | undefined; onPick(v: Answer): void }) {
   const [gone, setGone] = useState(value !== undefined)

@@ -289,6 +289,43 @@ test('progress lines', async ({ page }) => {
   await noSideScroll(page)
 })
 
+test.describe('on a computer', () => {
+test.use({ isMobile: false, hasTouch: false })
+test('the tab bar stays put', async ({ page }) => {
+  expect(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)).toBe(true)
+  await restore(page)
+  await page.getByRole('link', { name: 'Workout' }).click()
+  await expect(page.getByRole('button', { name: 'Log set' })).toBeVisible()
+  await page.mouse.wheel(0, 500); await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200); await page.waitForTimeout(300)
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeInViewport({ ratio: 1 })
+})
+})
+
+test('answers can be changed later, and the finish bar covers nothing', async ({ page }) => {
+  await restore(page)
+  await page.getByRole('link', { name: 'Workout' }).click()
+  for (let i = 1; i <= 6; i++) { await page.getByRole('button', { name: 'Log set' }).click(); await expect(page.locator('.set.done')).toHaveCount(i) }
+  await expect(page.getByText('All sets done')).toBeVisible()
+  await page.getByRole('group', { name: 'How was the quads pump?' }).getByRole('button', { name: 'Low' }).click()
+  await expect(page.getByText('How was the quads pump?')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Options for Leg Press' }).click()
+  await page.getByRole('button', { name: 'Edit your answers' }).click()
+  const pump = page.getByRole('group', { name: 'Pump', exact: true })
+  await expect(pump.getByRole('button', { name: 'Low' })).toHaveAttribute('aria-pressed', 'true')
+  await pump.getByRole('button', { name: 'Good' }).click()
+  await expect(pump.getByRole('button', { name: 'Good' })).toHaveAttribute('aria-pressed', 'true')
+  await shot(page, '31-answers')
+  await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click()
+  await page.evaluate(() => scrollTo(0, 9999)); await page.waitForTimeout(300); await shot(page, '32-finishbar')
+  // Tapping a logged set opens it, tapping it again lets go.
+  await page.locator('.set.done').first().click()
+  await expect(page.getByRole('button', { name: 'Update set' })).toBeVisible()
+  await shot(page, '33-logged')
+  await page.locator('.set.done').first().click()
+  await expect(page.getByRole('button', { name: 'Finish workout' })).toBeVisible()
+  await noSideScroll(page)
+})
+
 test('logging panel folds away and the tab bar makes room', async ({ page }) => {
   await restore(page)
   await page.getByRole('link', { name: 'Workout' }).click()
