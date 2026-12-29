@@ -1,6 +1,6 @@
 {
   "name": "meso",
-  "version": "1.0.0",
+  "version": "2.25.0",
   "description": "Offline-first hypertrophy training log with voice logging",
   "scripts": {
     "dev": "vite",
