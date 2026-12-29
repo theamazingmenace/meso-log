@@ -114,3 +114,65 @@ test('works with no signal after the first visit', async ({ page, context }) => 
   await page.reload()
   await expect(page.getByRole('button', { name: 'Go to mesos' })).toBeVisible()
 })
+
+const startPlan = async (page: Page) => { await page.goto('/#mesos'); await page.getByRole('button', { name: 'Plan a meso' }).click(); await page.waitForURL(/plan-/) }
+const pick = async (page: Page, name: string) => { await page.getByLabel('Search exercises').fill(name); await page.getByRole('button', { name: new RegExp(`^${name}`) }).first().click() }
+
+test('search results stay visible above the keyboard', async ({ page }) => {
+  await startPlan(page)
+  await page.getByRole('button', { name: 'Add exercises' }).click()
+  await page.getByLabel('Search exercises').fill('row')
+  // The page shrinks to this when a phone keyboard opens.
+  await page.setViewportSize({ width: 384, height: 380 })
+  await expect(page.locator('.sheet .rows .row').nth(3)).toBeInViewport({ ratio: 1 })
+  await page.locator('.sheet .rows .row').nth(1).click()
+  await expect(page.getByRole('button', { name: 'Add 1' })).toBeInViewport({ ratio: 1 })
+  await shot(page, '10-keyboard')
+})
+
+test('copies a day, with its set counts and types', async ({ page }) => {
+  await startPlan(page)
+  await page.getByRole('button', { name: 'Add exercises' }).click()
+  for (const n of ['Prone Row', 'Leg Press', 'Pushup']) await pick(page, n)
+  await page.getByRole('button', { name: 'Add 3' }).click()
+  await page.getByRole('button', { name: /Prone Row 3 sets/ }).click()
+  await page.getByRole('button', { name: 'Myorep match' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: /^Thu/ }).click()
+  await page.getByRole('button', { name: 'Add exercises' }).click()
+  await page.getByRole('button', { name: 'Mon, 3' }).click()
+  await shot(page, '11-copy')
+  await page.locator('.sheet .rows .row').filter({ hasText: 'Pushup' }).first().click()
+  await page.getByRole('button', { name: 'Add 2' }).click()
+  await expect(page.locator('.sort li')).toHaveCount(2)
+  await expect(page.getByText('3 sets, myorep match')).toBeVisible()
+  // The day it came from is unchanged.
+  await page.getByRole('button', { name: /^Mon/ }).click()
+  await expect(page.locator('.sort li')).toHaveCount(3)
+})
+
+test('two tabs on one plan never add to the wrong day', async ({ page, context }) => {
+  await startPlan(page)
+  const other = await context.newPage()
+  await other.goto(page.url())
+  await page.bringToFront()
+  await page.getByRole('button', { name: /^Thu/ }).click()
+  await page.getByRole('button', { name: 'Add exercises' }).click()
+  await pick(page, 'Leg Press')
+  await other.bringToFront()
+  await other.getByRole('button', { name: /^Thu/ }).click()
+  await other.locator('.dayname').click()
+  await other.getByRole('button', { name: 'Remove day' }).click()
+  await expect(other.getByRole('button', { name: /^Thu/ })).toHaveCount(0)
+  await page.bringToFront()
+  await page.getByRole('button', { name: 'Add 1' }).click()
+  await expect(page.getByRole('alert')).toContainText("weren't added")
+  await expect(page.locator('.sort li')).toHaveCount(0)
+  // Adding again works, and the other tab sees it.
+  await page.getByRole('button', { name: 'Add exercises' }).click()
+  await pick(page, 'Leg Press')
+  await page.getByRole('button', { name: 'Add 1' }).click()
+  await expect(page.locator('.sort li')).toHaveCount(1)
+  await other.bringToFront()
+  await expect(other.locator('.sort li')).toHaveCount(1)
+})

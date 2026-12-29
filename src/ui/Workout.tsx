@@ -255,7 +255,7 @@ function Voice({ workout, pickedId, map, unit, speakReplies, onPick, onFinish }:
         <IconButton icon="x" label="Close voice" onClick={() => { session.current?.cancel(); setHearing(false); setShown(false) }} />
         <p className="heard">{heard || (hearing ? 'Listening' : '')}</p>
         <p className="reply" role="status">{reply || (hearing ? 'Try "130 for 8" or "what\'s next?"' : '')}</p>
-        <form onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { run(typed.trim()); setTyped('') } }}><input id="voice-text" aria-label="Type instead" placeholder="Or type it" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} /></form>
+        <form onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { session.current?.cancel(); setHearing(false); run(typed.trim()); setTyped('') } }}><input id="voice-text" aria-label="Type instead" placeholder="Or type it" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} /></form>
       </div>}
     </>
   )

@@ -120,6 +120,14 @@ describe('things that went wrong in review', () => {
     await closeWorkout(mon!.id, 'done')
     expect((await db.workouts.get(sun!.id))!.entries).toHaveLength(2)
   })
+  it('does not add to a workout that was finished in another tab', async () => {
+    await start()
+    const w = (await week(1))!
+    await logAll(w, 100, 10)
+    await closeWorkout(w.id, 'done')
+    await addEntries(w.id, [id('Pushup')])
+    expect((await db.workouts.get(w.id))!.entries).toHaveLength(2)
+  })
   it('does not read normal rep drop-off as a miss', async () => {
     await start()
     const w = (await week(1))!

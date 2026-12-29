@@ -19,7 +19,7 @@ function useLastUsed() {
 }
 
 /** Searchable list. Recently used exercises come first. */
-function ExerciseList({ muscle, setMuscle, onPick, picked }: { muscle: Muscle | null; setMuscle(m: Muscle | null): void; onPick(e: Exercise): void; picked?: string[] }) {
+function ExerciseList({ muscle, setMuscle, onPick, picked, first, top }: { muscle: Muscle | null; setMuscle(m: Muscle | null): void; onPick(e: Exercise): void; picked?: string[]; /** Listed before the rest, so copied picks can be seen and unticked. */ first?: string[]; /** Shown until the user searches. */ top?: React.ReactNode }) {
   const map = useExercises()
   const used = useLastUsed()
   const [q, setQ] = useState('')
@@ -28,17 +28,20 @@ function ExerciseList({ muscle, setMuscle, onPick, picked }: { muscle: Muscle | 
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
     return [...(map?.values() ?? [])]
       .filter((e) => (!muscle || e.muscle === muscle) && words.every((w) => `${e.name} ${e.equipment} ${e.muscle}`.toLowerCase().includes(w)))
-      .sort((a, b) => (used?.get(b.id) ?? 0) - (used?.get(a.id) ?? 0) || a.name.localeCompare(b.name))
-  }, [map, used, q, muscle])
+      
+      .sort((a, b) => Number(first?.includes(b.id) ?? 0) - Number(first?.includes(a.id) ?? 0) || (used?.get(b.id) ?? 0) - (used?.get(a.id) ?? 0) || a.name.localeCompare(b.name))
+  }, [map, used, q, muscle, first])
+  const create = <li key="create"><button type="button" className="row" onClick={() => setCreating(true)}><span className="mark"><Icon name="plus" /></span><span><b>{q.trim() ? `Create "${q.trim()}"` : 'Create your own'}</b></span></button></li>
   return (
     <>
-      <div className="search"><input type="search" id="exercise-search" aria-label="Search exercises" placeholder="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="search"><input type="search" id="exercise-search" aria-label="Search exercises" placeholder="Search exercises" value={q} enterKeyHint="search" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></div>
       <div className="chips" role="group" aria-label="Muscle">
         <button type="button" aria-pressed={!muscle} onClick={() => setMuscle(null)}>All</button>
         {MUSCLES.map((m) => <button type="button" key={m} aria-pressed={m === muscle} onClick={() => setMuscle(m === muscle ? null : m)}>{cap(m)}</button>)}
       </div>
+      {!q.trim() && top}
       <ul className="rows">
-        <li><button type="button" className="row" onClick={() => setCreating(true)}><span className="mark"><Icon name="plus" /></span><span><b>{q.trim() ? `Create "${q.trim()}"` : 'Create your own'}</b></span></button></li>
+        {!q.trim() && create}
         {rows.map((e) => {
           const at = picked?.indexOf(e.id) ?? -1
           return (
@@ -48,18 +51,33 @@ function ExerciseList({ muscle, setMuscle, onPick, picked }: { muscle: Muscle | 
             </button></li>
           )
         })}
+        {q.trim() && create}
       </ul>
       {creating && <ExerciseForm start={{ id: newId(), name: q.trim(), muscle: muscle ?? 'chest', equipment: 'machine', custom: true }} onClose={() => setCreating(false)} onSaved={onPick} />}
     </>
   )
 }
 
-export function ExercisePicker({ title, start, many, onDone, onClose, extra }: { title: string; start?: Muscle; many?: boolean; onDone(ids: string[]): void; onClose(): void; extra?: React.ReactNode }) {
+/** Another day whose exercises can be picked in one tap. */
+export interface PickSource { id: string; label: string; exerciseIds: string[] }
+
+export function ExercisePicker({ title, start, many, onDone, onClose, extra, sources = [] }: { title: string; start?: Muscle; many?: boolean; /** `sourceId` is the day that was copied, if any. */ onDone(ids: string[], sourceId?: string): void; onClose(): void; extra?: React.ReactNode; sources?: PickSource[] }) {
   const [muscle, setMuscle] = useState<Muscle | null>(start ?? null)
   const [ids, setIds] = useState<string[]>([])
+  const [source, setSource] = useState<PickSource>()
+  // Copying a day only fills in the picks, so single exercises can still be added or unticked before saving.
+  const copy = (s: PickSource) => {
+    const rest = ids.filter((x) => !source?.exerciseIds.includes(x))
+    const same = s.id === source?.id
+    setSource(same ? undefined : s)
+    setIds(same ? rest : [...new Set([...rest, ...s.exerciseIds])])
+  }
+  const copyRow = sources.length > 0 && (
+    <div className="copyday"><p>Copy a day</p><div className="chips" role="group" aria-label="Copy a day">{sources.map((s) => <button type="button" key={s.id} aria-pressed={s.id === source?.id} onClick={() => copy(s)}>{s.label}</button>)}</div></div>
+  )
   return (
-    <Sheet title={title} onClose={onClose} footer={<>{extra}<button type="button" className="main" disabled={!ids.length} onClick={() => { onDone(ids); onClose() }}>{many ? `Add ${ids.length || ''}`.trim() : 'Use this one'}</button></>}>
-      <ExerciseList muscle={muscle} setMuscle={setMuscle} picked={ids} onPick={(e) => setIds((p) => (p.includes(e.id) ? p.filter((x) => x !== e.id) : many ? [...p, e.id] : [e.id]))} />
+    <Sheet full title={title} onClose={onClose} footer={<>{extra}<button type="button" className="main" disabled={!ids.length} onClick={() => { onDone(ids, source?.id); onClose() }}>{many ? `Add ${ids.length || ''}`.trim() : 'Use this one'}</button></>}>
+      <ExerciseList top={copyRow} first={source?.exerciseIds} muscle={muscle} setMuscle={setMuscle} picked={ids} onPick={(e) => setIds((p) => (p.includes(e.id) ? p.filter((x) => x !== e.id) : many ? [...p, e.id] : [e.id]))} />
     </Sheet>
   )
 }

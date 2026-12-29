@@ -186,7 +186,8 @@ async function withEntries(workoutId: string, ids: string[], fn: (w: Workout, es
   const old = w.entries.find((e) => e.id === like)
   const es: Entry[] = []
   for (const id of ids) es.push(await buildEntry({ exerciseId: id, setType: old ? typeOf(old) : 'straight', sets: old?.sets.length ?? 3 }, meso, w.week, map, unit))
-  await updateWorkout(workoutId, (x) => fn(x, es))
+  // It may have been finished in another tab while the picker was open.
+  await updateWorkout(workoutId, (x) => (x.status === 'open' ? fn(x, es) : x))
 }
 
 export const saveExercise = (e: Exercise) => db.exercises.put(e)

@@ -92,11 +92,27 @@ export function PlanView({ id }: { id: string }) {
   const [dayId, setDay] = useState<string>()
   const [sheet, open] = useState<'add' | 'day' | 'priorities' | 'start' | null>(null)
   const [slot, setSlot] = useState<PlanSlot | null>(null)
+  const [addTo, setAddTo] = useState<string>()
+  const [problem, setProblem] = useState('')
   const [swapping, setSwapping] = useState<PlanSlot | null>(null)
   if (!meso || !map) return null
   if (meso.status !== 'draft') return <main><header className="top"><h1>{meso.name}</h1></header><p className="pad">This meso has started. <a href="#workout">Go to the workout</a></p></main>
   const day = meso.days.find((d) => d.id === dayId) ?? meso.days[0]
   const edit = (fn: (days: PlanDay[]) => PlanDay[]) => db.mesos.where({ id }).modify((m) => { m.days = byWeekday(fn(m.days)) })
+  /** Adds to the day the picker was opened on. Another tab may have removed that day or started the meso meanwhile. */
+  const add = async (ids: string[], sourceId?: string) => {
+    let saved = false
+    try {
+      await db.mesos.where({ id }).modify((m) => {
+        const target = m.days.find((d) => d.id === addTo)
+        if (!target || m.status !== 'draft') return
+        const from = m.days.find((d) => d.id === sourceId)?.slots ?? []
+        target.slots.push(...ids.map((x) => { const s = from.find((y) => y.exerciseId === x); return newSlot(x, s?.setType, s?.sets) }))
+        saved = true
+      })
+    } catch { /* reported below */ }
+    setProblem(saved ? '' : "Those exercises weren't added, because this plan changed in another tab. Check the day and add them again.")
+  }
   const slots = (fn: (s: PlanSlot[]) => PlanSlot[]) => edit((ds) => ds.map((d) => (d.id === day?.id ? { ...d, slots: fn(d.slots) } : d)))
   const patch = (s: PlanSlot, p: Partial<PlanSlot>) => { slots((all) => all.map((x) => (x.id === s.id ? { ...x, ...p } : x))); setSlot((c) => c && { ...c, ...p }) }
   const total = new Map<Muscle, number>()
@@ -119,12 +135,13 @@ export function PlanView({ id }: { id: string }) {
             return <><button type="button" className="row" onClick={() => setSlot(s)}><span><Tag muscle={e.muscle} /><b>{e.name}</b><small>{s.sets} {s.sets === 1 ? 'set' : 'sets'}{s.setType !== 'straight' ? `, ${SET_TYPE[s.setType].toLowerCase()}` : ''}</small></span></button><IconButton icon="swap" label={`Swap ${e.name}`} onClick={() => setSwapping(s)} /></>
           }}</SortList>
         ) : <p className="empty">No exercises on this day yet.</p>}
-        <button type="button" className="add" onClick={() => open('add')}><Icon name="plus" />Add exercises</button>
+        <button type="button" className="add" onClick={() => { setAddTo(day.id); setProblem(''); open('add') }}><Icon name="plus" />Add exercises</button>
+        {problem && <p className="hint pad" role="alert">{problem}</p>}
       </>}
       {total.size > 0 && <section className="volume"><h2>Sets per week</h2>{MUSCLES.filter((m) => total.has(m)).map((m) => <div key={m}><Tag muscle={m} /><i style={{ width: `${Math.min(100, total.get(m)! * 4)}%` }} /><b className="num">{total.get(m)}</b></div>)}</section>}
       <div className="bottombar"><button type="button" className="main wide" disabled={!meso.days.length || emptyDays.length > 0} onClick={() => open('start')}>Start meso</button>{emptyDays.length > 0 && total.size > 0 && <p className="hint">Add exercises to {emptyDays.map((d) => DAYS[d.weekday]).join(', ')}, or remove the day.</p>}</div>
 
-      {sheet === 'add' && <ExercisePicker title="Add exercises" many onClose={() => open(null)} onDone={(ids) => slots((all) => [...all, ...ids.map((x) => newSlot(x))])} />}
+      {sheet === 'add' && <ExercisePicker title="Add exercises" many onClose={() => open(null)} onDone={add} sources={meso.days.filter((d) => d.id !== day?.id && d.slots.length).map((d) => ({ id: d.id, label: `${DAYS[d.weekday]}, ${d.slots.length}`, exerciseIds: [...new Set(d.slots.map((s) => s.exerciseId))] }))} />}
       {swapping && <ExercisePicker title="Swap for" start={exerciseIn(map, swapping.exerciseId).muscle} onClose={() => setSwapping(null)} onDone={([x]) => x && patch(swapping, { exerciseId: x })} />}
       {sheet === 'day' && day && <DaySheet day={day} onClose={() => open(null)} onSave={(p) => edit((ds) => ds.map((d) => (d.id === day.id ? { ...d, ...p } : d)))} onRemove={meso.days.length > 1 ? () => edit((ds) => ds.filter((d) => d.id !== day.id)) : undefined} />}
       {sheet === 'priorities' && <PrioritySheet meso={meso} map={map} onClose={() => open(null)} />}

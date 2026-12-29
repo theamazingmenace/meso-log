@@ -39,11 +39,19 @@ export const IconButton = ({ icon, label, onClick, className = '' }: { icon: key
   <button type="button" className={`iconbtn ${className}`} aria-label={label} title={label} onClick={onClick}><Icon name={icon} /></button>
 
 /** Native modal dialog: focus trap, Escape and Android back come for free. */
-export function Sheet({ title, onClose, children, footer }: { title: string; onClose(): void; children: ReactNode; footer?: ReactNode }) {
+export function Sheet({ title, onClose, children, footer, full }: { title: string; onClose(): void; children: ReactNode; footer?: ReactNode; /** Fills the screen, for sheets with a search field. */ full?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
+  // Keep a full sheet inside the space above the keyboard, also in browsers that lay it over the page.
+  useEffect(() => {
+    const view = window.visualViewport
+    if (!full || !view) return
+    const fit = () => ref.current?.style.setProperty('--room', `${view.height}px`)
+    fit(); view.addEventListener('resize', fit)
+    return () => view.removeEventListener('resize', fit)
+  }, [full])
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close() }, [])
   return (
-    <dialog ref={ref} className="sheet" aria-label={title} onCancel={(e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); onClose() }} onClick={(e) => { if (e.target === ref.current) onClose() }}>
+    <dialog ref={ref} className={full ? 'sheet full' : 'sheet'} aria-label={title} onCancel={(e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); onClose() }} onClick={(e) => { if (e.target === ref.current) onClose() }}>
       <div className="sheetbody">
         <header><h2>{title}</h2><IconButton icon="x" label="Close" onClick={onClose} /></header>
         <div className="sheetscroll">{children}</div>
