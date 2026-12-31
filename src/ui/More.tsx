@@ -38,7 +38,7 @@ export function MoreView() {
       <h2>What you can say</h2><ul className="sayings">{['"What\'s my first exercise?"', '"130 for 8, one more set"', '"Same weight, 7"', '"Make that 9"', '"Undo"', '"Note: elbows felt good"', '"Always remember seat on 4"', '"Go to hip thrust"', '"What did I do last time?"', '"Finish workout"'].map((x) => <li key={x}>{x}</li>)}</ul>
       <h2>Videos and papers</h2><button type="button" className="quiet" onClick={() => go('learn')}>Open the library</button>
       <h2>How to use this app</h2><button type="button" className="quiet" onClick={() => setIntro(true)}>See the 3 steps</button>
-      <p className="hint version">Version 2.26</p>
+      <p className="hint version">Version 2.27</p>
     </div>
       {intro && <Intro onClose={(finished) => { setIntro(false); if (finished) go('mesos') }} />}
       {incoming && <Confirm title="Restore this backup?" body="It replaces everything in the app now." action="Restore" onClose={() => setIncoming(null)} onYes={async () => { try { await importBackup(incoming); setMsg('Restored.') } catch { setMsg("That file isn't a backup from this app. Nothing changed.") } }} />}

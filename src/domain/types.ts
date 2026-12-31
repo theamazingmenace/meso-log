@@ -25,8 +25,6 @@ export interface Exercise {
   increment?: number
   /** Weight of the bar or empty machine, for adding up plates. */
   bar?: number
-  /** Plates go on one end only, like a landmine. */
-  oneEnd?: boolean
   /** Standing note that shows every time this exercise comes up (seat height, grip). */
   note?: string
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry, Exercise, SetRow, SetType, Workout } from '../src/domain/types'
 import { applyIntents, logSet, setTypeFor } from '../src/domain/session'
-import { barFor, loadsOneEnd, platesFor, totalOf } from '../src/domain/plates'
+import { barFor, platesFor, totalOf } from '../src/domain/plates'
 import { standing } from '../src/domain/progress'
 import { recap } from '../src/domain/recap'
 import { parse } from '../src/voice/parse'
@@ -71,13 +71,18 @@ describe('myorep match', () => {
 })
 
 describe('plates', () => {
-  it('adds up and takes apart', () => {
-    expect(totalOf([45, 45], 45)).toBe(225)
-    expect(platesFor(225, 45, 'lb')).toEqual([45, 45])
-    expect(platesFor(142.5, 20, 'kg')).toEqual([25, 25, 10, 1.25])
-    expect(platesFor(227, 45, 'lb')).toBeNull()
-    expect(platesFor(20, 45, 'lb')).toBeNull()
+  const squat = ex('squat', 'barbell'), landmine = ex('l', 'barbell', { name: 'Landmine Row (Close Grip)' })
+  it('counts each plate once', () => {
+    expect(totalOf([45, 35, 45], 45)).toBe(170)
+    expect(totalOf([], 45)).toBe(45)
   })
+  it('takes a total apart into pairs', () => {
+    expect(platesFor(225, 45, 'lb', squat)).toEqual([45, 45, 45, 45])
+    expect(platesFor(142.5, 20, 'kg', squat)).toEqual([25, 25, 25, 25, 10, 10, 1.25, 1.25])
+    expect(platesFor(227, 45, 'lb', squat)).toBeNull()
+    expect(platesFor(20, 45, 'lb', squat)).toBeNull()
+  })
+  it('loads a landmine in one spot', () => expect(platesFor(135, 45, 'lb', landmine)).toEqual([45, 45]))
 })
 
 describe('special bars', () => {
@@ -85,11 +90,6 @@ describe('special bars', () => {
   it('starts from a typical weight and keeps what the user set', () => {
     expect(['Deadlift', 'EZ Bar Preacher Curl', 'Deadlift (Trap Bar)', 'Barbell Squat (Safety Bar)'].map((n) => barFor(bar(n), 'lb'))).toEqual([45, 25, 55, 65])
     expect(barFor(bar('EZ Bar Preacher Curl', { bar: 15 }), 'lb')).toBe(15)
-  })
-  it('counts a landmine or T-bar once, not twice', () => {
-    expect([loadsOneEnd(bar('Landmine Row (Close Grip)')), loadsOneEnd(ex('t', 'machine', { name: 'T-Bar Row' })), loadsOneEnd(bar('Deadlift')), loadsOneEnd(bar('Landmine Row', { oneEnd: false }))]).toEqual([true, true, false, false])
-    expect(totalOf([45, 45], 45, 1)).toBe(135)
-    expect(platesFor(135, 45, 'lb', 1)).toEqual([45, 45])
   })
 })
 
